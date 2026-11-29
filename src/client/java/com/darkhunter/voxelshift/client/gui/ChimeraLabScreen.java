@@ -298,20 +298,48 @@ public class ChimeraLabScreen extends Screen {
         }
     }
 
+    private boolean isMobUnlockedForLab(Identifier id) {
+        if (id == null) return true;
+        Minecraft mc = Minecraft.getInstance();
+        boolean creative = mc != null && mc.player != null && mc.player.isCreative();
+        if (creative || MorphCatalogScreen.isMultiplayerServerClient(mc) || ClientMorphBridge.isLocalMode()) {
+            return true;
+        }
+        return VoxelShiftConfig.get().isUnlocked("mob:" + id);
+    }
+
+    private Identifier findLockedDonorInSpec(ChimeraSpec spec) {
+        if (spec == null) return null;
+        Identifier[] donors = {
+                spec.bodyId(), spec.headId(), spec.armsId(), spec.legsId(), spec.wingsId(),
+                spec.primarySkillId(), spec.secondarySkillId(), spec.passiveDonorId()
+        };
+        for (Identifier id : donors) {
+            if (id != null && !isMobUnlockedForLab(id)) return id;
+        }
+        return null;
+    }
+
     private void randomizeChimera() {
-        if (allMobs.isEmpty()) return;
+        List<MobItem> pool = allMobs.stream().filter(m -> isMobUnlockedForLab(m.id())).toList();
+        if (pool.isEmpty()) {
+            statusBanner = I18n.get("voxelshift.ui.notice_locked");
+            statusBannerUntil = System.currentTimeMillis() + 2600L;
+            playClick(0.70F);
+            return;
+        }
         Random rng = new Random();
-        List<Identifier> wings = ChimeraSpec.getRecommendedWingDonors();
-        List<Identifier> arms = ChimeraSpec.getRecommendedArmDonors();
-        List<Identifier> legs = ChimeraSpec.getRecommendedLegDonors();
-        Identifier body = allMobs.get(rng.nextInt(allMobs.size())).id();
-        Identifier head = allMobs.get(rng.nextInt(allMobs.size())).id();
-        Identifier arm = rng.nextBoolean() ? arms.get(rng.nextInt(arms.size())) : null;
-        Identifier leg = legs.get(rng.nextInt(legs.size()));
-        Identifier wing = rng.nextBoolean() ? wings.get(rng.nextInt(wings.size())) : null;
-        Identifier z = allMobs.get(rng.nextInt(allMobs.size())).id();
-        Identifier x = allMobs.get(rng.nextInt(allMobs.size())).id();
-        Identifier p = allMobs.get(rng.nextInt(allMobs.size())).id();
+        List<Identifier> wings = ChimeraSpec.getRecommendedWingDonors().stream().filter(this::isMobUnlockedForLab).toList();
+        List<Identifier> arms = ChimeraSpec.getRecommendedArmDonors().stream().filter(this::isMobUnlockedForLab).toList();
+        List<Identifier> legs = ChimeraSpec.getRecommendedLegDonors().stream().filter(this::isMobUnlockedForLab).toList();
+        Identifier body = pool.get(rng.nextInt(pool.size())).id();
+        Identifier head = pool.get(rng.nextInt(pool.size())).id();
+        Identifier arm = (!arms.isEmpty() && rng.nextBoolean()) ? arms.get(rng.nextInt(arms.size())) : null;
+        Identifier leg = !legs.isEmpty() ? legs.get(rng.nextInt(legs.size())) : pool.get(rng.nextInt(pool.size())).id();
+        Identifier wing = (!wings.isEmpty() && rng.nextBoolean()) ? wings.get(rng.nextInt(wings.size())) : null;
+        Identifier z = pool.get(rng.nextInt(pool.size())).id();
+        Identifier x = pool.get(rng.nextInt(pool.size())).id();
+        Identifier p = pool.get(rng.nextInt(pool.size())).id();
         draft = new ChimeraSpec("", body, head, arm, leg, wing, z, x, p);
         if (nameBox != null) nameBox.setValue(draft.name());
     }
@@ -508,8 +536,10 @@ public class ChimeraLabScreen extends Screen {
             ChimeraSpec rec = starterRecipes.get(i);
             boolean hov = r.contains(mouseX, mouseY);
             if (hov) hoveredRecipeIdx = i;
+            boolean recUnlocked = findLockedDonorInSpec(rec) == null;
             EssentialUiTheme.drawPillButton(g, this.font, r.x(), r.y(), r.w(), r.h(),
-                    rec.name(), false, false, hov, EssentialUiTheme.ACCENT_GOLD);
+                    (recUnlocked ? "" : "🔒 ") + rec.name(), false, false, hov,
+                    recUnlocked ? EssentialUiTheme.ACCENT_GOLD : EssentialUiTheme.BORDER_SUBTLE);
         }
 
         EssentialUiTheme.drawBeveledRect(g, gridX - 1, gridY - 1, gridW + 2, gridH + 2,
@@ -531,10 +561,16 @@ public class ChimeraLabScreen extends Screen {
             boolean hov = mouseX >= cx && mouseX < cx + cw && mouseY >= cy && mouseY < cy + ch;
             if (hov) hoveredMobIdx = i;
             boolean sel = item.id().equals(selectedId);
+            boolean unlocked = isMobUnlockedForLab(item.id());
 
-            EssentialUiTheme.drawCard(g, cx, cy, cw, ch, sel, hov, EssentialUiTheme.ACCENT_COBALT);
+            EssentialUiTheme.drawCard(g, cx, cy, cw, ch, sel, hov,
+                    unlocked ? EssentialUiTheme.ACCENT_COBALT : EssentialUiTheme.BORDER_SUBTLE);
             g.fakeItem(item.icon(), cx + 2, cy + 1);
-            g.text(this.font, clip(item.name(), cw - 22), cx + 20, cy + 5, EssentialUiTheme.TEXT_PRIMARY);
+            g.text(this.font, clip(item.name(), cw - (unlocked ? 22 : 31)), cx + 20, cy + 5,
+                    unlocked ? EssentialUiTheme.TEXT_PRIMARY : EssentialUiTheme.TEXT_MUTED);
+            if (!unlocked) {
+                g.text(this.font, "🔒", cx + cw - 11, cy + 5, EssentialUiTheme.ACCENT_GOLD);
+            }
         }
 
         int totalRows = (filteredMobs.size() + cols - 1) / cols;
@@ -622,6 +658,15 @@ public class ChimeraLabScreen extends Screen {
             return true;
         }
         if (morphNowRect != null && morphNowRect.contains(mx, my)) {
+            Identifier lockedDonor = findLockedDonorInSpec(draft);
+            if (lockedDonor != null) {
+                EntityType<?> lt = BuiltInRegistries.ENTITY_TYPE.getValue(lockedDonor);
+                String mobName = lt != null ? lt.getDescription().getString() : lockedDonor.getPath();
+                statusBanner = I18n.get("voxelshift.msg.chimera_part_locked", mobName);
+                statusBannerUntil = System.currentTimeMillis() + 3000L;
+                playClick(0.70F);
+                return true;
+            }
             if (nameBox != null && !nameBox.getValue().isBlank()) draft = draft.withName(nameBox.getValue());
             ClientMorphBridge.sendAction(MorphActionPayload.morphChimera(draft, draftScale));
             VoxelShiftConfig cfg = VoxelShiftConfig.get();
@@ -664,13 +709,29 @@ public class ChimeraLabScreen extends Screen {
             return true;
         }
         if (hoveredRecipeIdx >= 0 && hoveredRecipeIdx < starterRecipes.size()) {
-            draft = starterRecipes.get(hoveredRecipeIdx);
+            ChimeraSpec rec = starterRecipes.get(hoveredRecipeIdx);
+            Identifier locked = findLockedDonorInSpec(rec);
+            if (locked != null) {
+                EntityType<?> lt = BuiltInRegistries.ENTITY_TYPE.getValue(locked);
+                String mobName = lt != null ? lt.getDescription().getString() : locked.getPath();
+                statusBanner = I18n.get("voxelshift.msg.chimera_part_locked", mobName);
+                statusBannerUntil = System.currentTimeMillis() + 2600L;
+                playClick(0.70F);
+                return true;
+            }
+            draft = rec;
             if (nameBox != null) nameBox.setValue(draft.name());
             playClick(1.30F);
             return true;
         }
         if (hoveredMobIdx >= 0 && hoveredMobIdx < filteredMobs.size()) {
             MobItem chosen = filteredMobs.get(hoveredMobIdx);
+            if (!isMobUnlockedForLab(chosen.id())) {
+                statusBanner = I18n.get("voxelshift.msg.chimera_part_locked", chosen.name());
+                statusBannerUntil = System.currentTimeMillis() + 2600L;
+                playClick(0.70F);
+                return true;
+            }
             applySlotDonor(chosen.id());
             playClick(1.25F);
             return true;

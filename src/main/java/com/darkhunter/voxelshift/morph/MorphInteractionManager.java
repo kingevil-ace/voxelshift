@@ -33,6 +33,59 @@ public final class MorphInteractionManager {
     private static final Map<UUID, Integer> ACTIVE_CARRIES = new ConcurrentHashMap<>();
     private static final Map<Integer, ThrownRecord> THROWN_ENTITIES = new ConcurrentHashMap<>();
 
+    public static boolean requiresSaddleToRide(MorphData data) {
+        if (data == null || !data.isMob() || data.morphScale() >= 1.8F) return false;
+        EntityType<?> t = data.resolveEntityType();
+        return t == EntityTypes.PIG || t == EntityTypes.STRIDER;
+    }
+
+    public static boolean isSaddledMount(MorphData data) {
+        return data != null && data.specialToggle();
+    }
+
+    public static boolean tryApplySaddle(ServerPlayer actor, ServerPlayer targetMount, net.minecraft.world.item.ItemStack held) {
+        if (actor == null || targetMount == null || held == null || !held.is(net.minecraft.world.item.Items.SADDLE)) return false;
+        MorphData data = MorphManager.get(targetMount.getUUID(), false);
+        EntityType<?> t = data.resolveEntityType();
+        if (t != EntityTypes.PIG && t != EntityTypes.STRIDER) return false;
+        if (data.specialToggle()) return false;
+        if (!actor.isCreative()) {
+            held.shrink(1);
+        }
+        MorphManager.updateVariantOrToggle(targetMount, data.withSpecialToggle(true), "");
+        targetMount.level().playSound(null, targetMount.blockPosition(),
+                t == EntityTypes.STRIDER ? SoundEvents.STRIDER_SADDLE.value() : SoundEvents.PIG_SADDLE.value(),
+                SoundSource.PLAYERS, 0.9F, 1.0F);
+        actor.sendOverlayMessage(Component.translatable("voxelshift.msg.saddle_equipped", targetMount.getScoreboardName()));
+        return true;
+    }
+
+    public static boolean isLureStickFor(EntityType<?> species, net.minecraft.world.item.ItemStack stack) {
+        if (species == null || stack == null || stack.isEmpty()) return false;
+        if (species == EntityTypes.PIG) return stack.is(net.minecraft.world.item.Items.CARROT_ON_A_STICK);
+        if (species == EntityTypes.STRIDER) return stack.is(net.minecraft.world.item.Items.WARPED_FUNGUS_ON_A_STICK);
+        return false;
+    }
+
+    public static boolean isHoldingLureStickFor(Player holder, EntityType<?> species) {
+        if (holder == null || species == null) return false;
+        return isLureStickFor(species, holder.getMainHandItem()) || isLureStickFor(species, holder.getOffhandItem());
+    }
+
+    private static final Map<UUID, Long> LURE_BOOST_UNTIL = new ConcurrentHashMap<>();
+
+    public static boolean tryBoostMountWithStick(ServerPlayer rider, net.minecraft.world.item.ItemStack held) {
+        if (rider == null || !(rider.getVehicle() instanceof ServerPlayer mount)) return false;
+        MorphData mData = MorphManager.get(mount.getUUID(), false);
+        EntityType<?> sp = mData.resolveEntityType();
+        if (!isLureStickFor(sp, held)) return false;
+        LURE_BOOST_UNTIL.put(mount.getUUID(), mount.level().getGameTime() + 60L);
+        mount.level().playSound(null, mount.blockPosition(),
+                sp == EntityTypes.STRIDER ? SoundEvents.STRIDER_HAPPY : SoundEvents.PIG_STEP.value(),
+                SoundSource.PLAYERS, 0.95F, 1.25F);
+        return true;
+    }
+
     public static boolean isRideableMorph(MorphData data) {
         if (data == null || !data.isMob()) return false;
         if (data.morphScale() >= 1.8F) return true;
@@ -52,6 +105,7 @@ public final class MorphInteractionManager {
                 || t == EntityTypes.SNIFFER
                 || t == EntityTypes.IRON_GOLEM
                 || t == EntityTypes.WARDEN
+                || t == EntityTypes.PIG
                 || t == EntityTypes.STRIDER
                 || t == EntityTypes.NAUTILUS
                 || t == EntityTypes.ZOMBIE_NAUTILUS
@@ -148,6 +202,10 @@ public final class MorphInteractionManager {
 
         MorphData mountData = MorphManager.get(mount.getUUID(), false);
         if (!isRideableMorph(mountData)) return false;
+        if (requiresSaddleToRide(mountData) && !isSaddledMount(mountData)) {
+            rider.sendOverlayMessage(Component.translatable("voxelshift.msg.need_saddle"));
+            return false;
+        }
         if (mount.getPassengers().size() >= maxPassengerSeats(mountData)) {
             rider.sendOverlayMessage(Component.literal("§e🐎 All seats on " + mount.getScoreboardName() + " are full!"));
             return false;
@@ -347,6 +405,7 @@ public final class MorphInteractionManager {
     public static void clearPlayer(UUID uuid) {
         if (uuid != null) {
             ACTIVE_CARRIES.remove(uuid);
+            LURE_BOOST_UNTIL.remove(uuid);
         }
     }
 
@@ -381,6 +440,77 @@ public final class MorphInteractionManager {
                 } else {
                     positionCarriedEntity(carrier, target, cur);
                 }
+            }
+        }
+        tickLureStickSteering(carrier, cur);
+    }
+
+    private static void tickLureStickSteering(ServerPlayer player, MorphData cur) {
+        if (player == null || !player.isAlive() || cur == null || !cur.isMob()) return;
+        EntityType<?> species = cur.resolveEntityType();
+        if (species != EntityTypes.PIG && species != EntityTypes.STRIDER) {
+            species = cur.resolveGameplayEntityType();
+        }
+        if (species != EntityTypes.PIG && species != EntityTypes.STRIDER) return;
+        final EntityType<?> lureSpecies = species;
+
+        ServerLevel level = player.level();
+        boolean boosted = LURE_BOOST_UNTIL.getOrDefault(player.getUUID(), 0L) > level.getGameTime();
+
+        for (Entity passenger : player.getPassengers()) {
+            if (passenger instanceof Player rider && isHoldingLureStickFor(rider, species)) {
+                Vec3 look = rider.getLookAngle();
+                double horizLen = Math.hypot(look.x, look.z);
+                if (horizLen > 0.001) {
+                    double speed = boosted ? 0.46 : 0.27;
+                    double vx = (look.x / horizLen) * speed;
+                    double vz = (look.z / horizLen) * speed;
+                    double vy = player.getDeltaMovement().y;
+                    if (player.horizontalCollision && player.onGround()) {
+                        vy = 0.42;
+                    }
+                    player.setDeltaMovement(vx, vy, vz);
+                    player.setYRot(rider.getYRot());
+                    player.yBodyRot = rider.getYRot();
+                    player.hurtMarked = true;
+                }
+                return;
+            }
+        }
+
+        AABB search = player.getBoundingBox().inflate(14.0, 5.0, 14.0);
+        Player nearestHolder = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (Player other : level.getEntitiesOfClass(Player.class, search,
+                p -> p != player && p.isAlive() && !p.isSpectator() && isHoldingLureStickFor(p, lureSpecies))) {
+            double d = other.distanceToSqr(player);
+            if (d < bestDistSq) {
+                bestDistSq = d;
+                nearestHolder = other;
+            }
+        }
+        if (nearestHolder != null) {
+            Vec3 look = nearestHolder.getLookAngle();
+            double horizLen = Math.hypot(look.x, look.z);
+            Vec3 leadTarget = nearestHolder.position().add(
+                    horizLen > 0.001 ? (look.x / horizLen) * 2.2 : 0.0,
+                    0.0,
+                    horizLen > 0.001 ? (look.z / horizLen) * 2.2 : 0.0);
+            Vec3 diff = leadTarget.subtract(player.position());
+            double dHoriz = Math.hypot(diff.x, diff.z);
+            if (dHoriz > 0.65) {
+                double speed = 0.24;
+                double vx = (diff.x / dHoriz) * speed;
+                double vz = (diff.z / dHoriz) * speed;
+                double vy = player.getDeltaMovement().y;
+                if (player.horizontalCollision && player.onGround()) {
+                    vy = 0.42;
+                }
+                float targetYaw = (float) (Mth.atan2(vz, vx) * Mth.RAD_TO_DEG) - 90.0F;
+                player.setDeltaMovement(vx, vy, vz);
+                player.setYRot(targetYaw);
+                player.yBodyRot = targetYaw;
+                player.hurtMarked = true;
             }
         }
     }

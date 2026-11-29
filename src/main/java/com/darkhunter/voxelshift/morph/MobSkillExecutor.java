@@ -58,23 +58,28 @@ public final class MobSkillExecutor {
 
     public static float scaleDamageMult(MorphData data) {
         float s = data != null ? data.morphScale() : 1.0F;
-        float base = Mth.clamp(0.45F + 0.55F * s, 0.45F, 5.0F);
+        float scaled = s > 1.0F ? (float) Math.pow(s, 0.58) : (0.40F + 0.60F * s);
+        float base = Mth.clamp(scaled, 0.40F, 12.0F);
         return base * MorphMasteryManager.getSkillDamageMultiplier(null, data);
     }
 
     public static float scaleRangeMult(MorphData data) {
         float s = data != null ? data.morphScale() : 1.0F;
-        return Mth.clamp(0.50F + 0.50F * s, 0.50F, 4.5F);
+        float scaled = s > 1.0F ? (float) Math.pow(s, 0.48) : (0.45F + 0.55F * s);
+        return Mth.clamp(scaled, 0.45F, 8.0F);
     }
 
     public static float scaleLeapMult(MorphData data) {
         float s = data != null ? data.morphScale() : 1.0F;
-        return Mth.clamp(0.70F + 0.30F * s, 0.70F, 2.20F);
+        float scaled = s > 1.0F ? (float) Math.pow(s, 0.30) : (0.65F + 0.35F * s);
+        return Mth.clamp(scaled, 0.65F, 3.20F);
     }
 
     public static float scalePitch(MorphData data) {
         float s = data != null ? data.morphScale() : 1.0F;
-        return Mth.clamp(1.0F / (float) Math.pow(s, 0.32), 0.50F, 1.85F);
+        float babyBoost = (data != null && data.isMob() && MobVariantRegistry.isBabyVariant(data.variantIndex())
+                && MobVariantRegistry.canBeBaby(data.resolveEntityType())) ? 1.45F : 1.0F;
+        return Mth.clamp((1.0F / (float) Math.pow(s, 0.32)) * babyBoost, 0.50F, 2.0F);
     }
 
     public static void executePrimary(ServerPlayer player, MorphData data) {
@@ -352,12 +357,18 @@ public final class MobSkillExecutor {
         if (type == EntityTypes.WARDEN) {
             castWardenSonicBoom(player, level, eye, look);
         } else if (type == EntityTypes.ENDER_DRAGON) {
-            DragonFireball fb = new DragonFireball(level, player, look.scale(1.4 * Mth.clamp(lm, 0.9F, 1.5F)));
-            fb.setPos(eye.add(look.scale(1.5 * rm)));
-            level.addFreshEntity(fb);
+            int balls = data.morphScale() >= 4.0F ? 3 : 1;
+            for (int i = 0; i < balls; i++) {
+                float off = (i - (balls - 1) * 0.5F) * 0.14F;
+                Vec3 side = look.cross(new Vec3(0, 1, 0)).normalize().scale(off);
+                Vec3 dir = look.add(side).normalize();
+                DragonFireball fb = new DragonFireball(level, player, dir.scale(1.4 * Mth.clamp(lm, 0.9F, 1.8F)));
+                fb.setPos(eye.add(dir.scale(1.5 * rm)));
+                level.addFreshEntity(fb);
+            }
             level.playSound(null, player.blockPosition(), SoundEvents.ENDER_DRAGON_SHOOT, SoundSource.PLAYERS, 1.0F, sp);
         } else if (type == EntityTypes.WITHER) {
-            int skulls = data.morphScale() >= 2.0F ? 5 : 3;
+            int skulls = data.morphScale() >= 4.0F ? 7 : (data.morphScale() >= 2.0F ? 5 : 3);
             for (int i = 0; i < skulls; i++) {
                 float off = (i - (skulls - 1) * 0.5F) * 0.08F;
                 Vec3 dir = look.add(off, 0, off).normalize();
@@ -373,14 +384,14 @@ public final class MobSkillExecutor {
 
         else if (type == EntityTypes.CREEPER) {
             float basePower = data.specialToggle() ? 6.0F : 3.2F;
-            float power = Mth.clamp(basePower * (0.55F + 0.45F * data.morphScale()), 1.4F, 12.0F);
+            float power = Mth.clamp(basePower * rm, 1.4F, 14.0F);
             level.playSound(null, player.blockPosition(), SoundEvents.CREEPER_PRIMED, SoundSource.PLAYERS, 1.0F, 0.8F * sp);
             player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 12, 4, true, false, false));
-            level.explode(player, player.getX(), player.getY() + 0.5 * data.morphScale(), player.getZ(), power, Level.ExplosionInteraction.MOB);
+            level.explode(player, player.getX(), player.getY() + 0.5 * MorphData.clampPhysicalScale(data.morphScale()), player.getZ(), power, Level.ExplosionInteraction.MOB);
         } else if (type == EntityTypes.ENDERMAN) {
             castEnderBlink(player, level, eye, look, 32.0);
         } else if (type == EntityTypes.BLAZE) {
-            int half = data.morphScale() >= 2.0F ? 2 : 1;
+            int half = data.morphScale() >= 4.0F ? 3 : (data.morphScale() >= 2.0F ? 2 : 1);
             for (int i = -half; i <= half; i++) {
                 Vec3 side = look.cross(new Vec3(0, 1, 0)).normalize().scale(i * 0.14);
                 Vec3 dir = look.add(side).normalize();
@@ -390,37 +401,44 @@ public final class MobSkillExecutor {
             }
             level.playSound(null, player.blockPosition(), SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 0.9F, sp);
         } else if (type == EntityTypes.GHAST) {
-            int blastPow = Mth.clamp(Math.round(2.0F * rm), 1, 7);
+            int blastPow = Mth.clamp(Math.round(2.2F * rm), 1, 10);
             LargeFireball lf = new LargeFireball(level, player, look.scale(1.15), blastPow);
             lf.setPos(eye.add(look.scale(1.8 * rm)));
             level.addFreshEntity(lf);
             level.playSound(null, player.blockPosition(), SoundEvents.GHAST_SHOOT, SoundSource.PLAYERS, 1.1F, sp);
         } else if (type == EntityTypes.HAPPY_GHAST) {
-            AABB box = player.getBoundingBox().inflate(10.0);
+            AABB box = player.getBoundingBox().inflate(10.0 * rm);
             for (LivingEntity ally : level.getEntitiesOfClass(LivingEntity.class, box, LivingEntity::isAlive)) {
                 ally.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 160, 0));
                 ally.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 1));
             }
-            level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 1.5, player.getZ(), 35, 2.5, 1.5, 2.5, 0.04);
-            level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.2F);
+            level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 1.5 * MorphData.clampPhysicalScale(data.morphScale()), player.getZ(), Math.min(120, Math.round(35 * rm)), 2.5 * rm, 1.5 * rm, 2.5 * rm, 0.04);
+            level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.2F * sp);
         } else if (type == EntityTypes.SKELETON || type == EntityTypes.STRAY || type == EntityTypes.BOGGED || type == EntityTypes.PARCHED) {
             fireMobArrow(player, level, eye, look, type);
         } else if (type == EntityTypes.WITHER_SKELETON) {
-            castFrontCleave(player, level, eye, look, 4.8, 10.0F, new MobEffectInstance(MobEffects.WITHER, 160, 1), ParticleTypes.SMOKE);
-            level.playSound(null, player.blockPosition(), SoundEvents.WITHER_SKELETON_HURT, SoundSource.PLAYERS, 1.0F, 0.7F);
+            castFrontCleave(player, level, eye, look, 4.8 * rm, 10.0F * scaleDamageMult(data), new MobEffectInstance(MobEffects.WITHER, 160, 1), ParticleTypes.SMOKE);
+            level.playSound(null, player.blockPosition(), SoundEvents.WITHER_SKELETON_HURT, SoundSource.PLAYERS, 1.0F, 0.7F * sp);
         } else if (type == EntityTypes.BREEZE) {
-            WindCharge wc = new WindCharge(player, level, eye.x + look.x * 0.7, eye.y + look.y * 0.7, eye.z + look.z * 0.7);
-            wc.shoot(look.x, look.y, look.z, 1.65F, 0.5F);
-            level.addFreshEntity(wc);
-            level.playSound(null, player.blockPosition(), SoundEvents.BREEZE_SHOOT, SoundSource.PLAYERS, 1.0F, 1.0F);
+            int count = data.morphScale() >= 3.0F ? 3 : 1;
+            for (int i = 0; i < count; i++) {
+                float off = (i - (count - 1) * 0.5F) * 0.14F;
+                Vec3 side = look.cross(new Vec3(0, 1, 0)).normalize().scale(off);
+                Vec3 dir = look.add(side).normalize();
+                WindCharge wc = new WindCharge(player, level, eye.x + dir.x * 0.7 * rm, eye.y + dir.y * 0.7 * rm, eye.z + dir.z * 0.7 * rm);
+                wc.shoot(dir.x, dir.y, dir.z, 1.65F * Math.min(2.0F, lm), 0.5F);
+                level.addFreshEntity(wc);
+            }
+            level.playSound(null, player.blockPosition(), SoundEvents.BREEZE_SHOOT, SoundSource.PLAYERS, 1.0F, sp);
         } else if (type == EntityTypes.CREAKING) {
-            AABB box = player.getBoundingBox().inflate(8.0);
+            AABB box = player.getBoundingBox().inflate(8.0 * rm);
+            float dmg = 5.0F * scaleDamageMult(data);
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, en -> en != player && en.isAlive())) {
                 e.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 100, 3));
-                e.hurtServer(level, level.damageSources().mobAttack(player), 5.0F);
+                e.hurtServer(level, level.damageSources().mobAttack(player), dmg);
                 level.sendParticles(ParticleTypes.PALE_OAK_LEAVES, e.getX(), e.getY() + 1.0, e.getZ(), 14, 0.4, 0.6, 0.4, 0.05);
             }
-            level.playSound(null, player.blockPosition(), SoundEvents.CREAKING_ATTACK, SoundSource.PLAYERS, 1.0F, 0.9F);
+            level.playSound(null, player.blockPosition(), SoundEvents.CREAKING_ATTACK, SoundSource.PLAYERS, 1.0F, 0.9F * sp);
         } else if (type == EntityTypes.EVOKER) {
             castEvokerFangLine(player, level, look);
         } else if (type == EntityTypes.ILLUSIONER) {
@@ -733,15 +751,21 @@ public final class MobSkillExecutor {
             level.sendParticles(ParticleTypes.LAVA, player.getX(), player.getY() + 0.4, player.getZ(), 14, 0.5, 0.2, 0.5, 0.05);
             level.playSound(null, player.blockPosition(), SoundEvents.STRIDER_HAPPY, SoundSource.PLAYERS, 1.0F, 1.0F);
         } else if (type == EntityTypes.VILLAGER) {
-            player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 200, 1));
-            player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 1));
-            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 20, 0.6, 0.8, 0.6, 0.05);
-            level.playSound(null, player.blockPosition(), SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, 1.0F, 1.0F);
+            if (!MorphTradingManager.tryOpenVillagerTrade(player, player)) {
+                player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 200, 1));
+                player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 1));
+                level.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 20, 0.6, 0.8, 0.6, 0.05);
+                level.playSound(null, player.blockPosition(), SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, 1.0F, 1.0F);
+            }
         } else if (type == EntityTypes.WANDERING_TRADER) {
-            player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 200, 0));
-            player.addEffect(new MobEffectInstance(MobEffects.SPEED, 100, 1));
-            level.sendParticles(ParticleTypes.POOF, player.getX(), player.getY() + 1.0, player.getZ(), 24, 0.4, 0.7, 0.4, 0.05);
-            level.playSound(null, player.blockPosition(), SoundEvents.WANDERING_TRADER_DRINK_POTION, SoundSource.PLAYERS, 1.0F, 1.0F);
+            if (player.isShiftKeyDown()) {
+                MorphTradingManager.tryOpenVillagerTrade(player, player);
+            } else {
+                player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 200, 0));
+                player.addEffect(new MobEffectInstance(MobEffects.SPEED, 100, 1));
+                level.sendParticles(ParticleTypes.POOF, player.getX(), player.getY() + 1.0, player.getZ(), 24, 0.4, 0.7, 0.4, 0.05);
+                level.playSound(null, player.blockPosition(), SoundEvents.WANDERING_TRADER_DRINK_POTION, SoundSource.PLAYERS, 1.0F, 1.0F);
+            }
         } else if (type == EntityTypes.WOLF) {
             player.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 100, 0));
             player.addEffect(new MobEffectInstance(MobEffects.SPEED, 100, 1));
@@ -1139,8 +1163,8 @@ public final class MobSkillExecutor {
         String varLabel = MobVariantRegistry.describeVariant(type, next.variantIndex(), next.specialToggle(), level);
         int count = MobVariantRegistry.getVariantCount(type, level);
         String idxBadge = "";
-        if (count > 2 && type != EntityTypes.SLIME && type != EntityTypes.MAGMA_CUBE && type != EntityTypes.SULFUR_CUBE) {
-            int shownIdx = Math.floorMod(next.variantIndex(), count) + 1;
+        if (step != 99 && count > 2 && type != EntityTypes.SLIME && type != EntityTypes.MAGMA_CUBE && type != EntityTypes.SULFUR_CUBE) {
+            int shownIdx = Math.floorMod(MobVariantRegistry.baseVariantIndex(next.variantIndex()), count) + 1;
             idxBadge = " §7(" + shownIdx + "/" + count + ")";
         }
 

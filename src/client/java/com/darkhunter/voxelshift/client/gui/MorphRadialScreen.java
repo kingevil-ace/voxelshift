@@ -119,20 +119,67 @@ public class MorphRadialScreen extends Screen {
         rebuildCurrentPageSlices();
     }
 
+    private static boolean isSliceUnlocked(Slice s) {
+        if (s == null) return true;
+        if (s.kind == SliceKind.BLOCK || s.kind == SliceKind.PLAYER) return true;
+        Minecraft mc = Minecraft.getInstance();
+        boolean creative = mc != null && mc.player != null && mc.player.isCreative();
+        if (creative || MorphCatalogScreen.isMultiplayerServerClient(mc) || ClientMorphBridge.isLocalMode()) {
+            return true;
+        }
+        VoxelShiftConfig cfg = VoxelShiftConfig.get();
+        if (!cfg.survivalUnlockMode) return true;
+        if (s.kind == SliceKind.MOB && s.mob != null) {
+            return cfg.isUnlocked("mob:" + BuiltInRegistries.ENTITY_TYPE.getKey(s.mob));
+        }
+        if (s.kind == SliceKind.PACK && s.packId != null) {
+            MorphPackRegistry.MorphPack pk = MorphPackRegistry.get(s.packId);
+            if (pk == null) return true;
+            return cfg.isUnlocked("pack:" + pk.id())
+                    || cfg.isUnlocked("mob:" + BuiltInRegistries.ENTITY_TYPE.getKey(pk.baseEntity()));
+        }
+        if (s.kind == SliceKind.PRESET && s.preset != null) {
+            MorphPresetManager.MorphPreset pr = s.preset;
+            if (pr.mode() == com.darkhunter.voxelshift.morph.MorphMode.BLOCK
+                    || pr.mode() == com.darkhunter.voxelshift.morph.MorphMode.PLAYER
+                    || pr.mode() == com.darkhunter.voxelshift.morph.MorphMode.HUMAN
+                    || pr.mode() == com.darkhunter.voxelshift.morph.MorphMode.SWARM
+                    || pr.mode() == com.darkhunter.voxelshift.morph.MorphMode.CUBE) {
+                return true;
+            }
+            if (pr.isChimera()) {
+                com.darkhunter.voxelshift.morph.ChimeraSpec ch = com.darkhunter.voxelshift.morph.ChimeraSpec.decode(pr.chimeraSpec);
+                if (ch != null) {
+                    Identifier[] donors = {
+                            ch.bodyId(), ch.headId(), ch.armsId(), ch.legsId(), ch.wingsId(),
+                            ch.primarySkillId(), ch.secondarySkillId(), ch.passiveDonorId()
+                    };
+                    for (Identifier id : donors) {
+                        if (id != null && !cfg.isUnlocked("mob:" + id)) return false;
+                    }
+                }
+                return true;
+            }
+            if (pr.isPack()) {
+                MorphPackRegistry.MorphPack pk = MorphPackRegistry.get(pr.targetId.substring(5));
+                return pk == null || cfg.isUnlocked("pack:" + pk.id())
+                        || cfg.isUnlocked("mob:" + BuiltInRegistries.ENTITY_TYPE.getKey(pk.baseEntity()));
+            }
+            return cfg.isUnlocked("mob:" + pr.targetId);
+        }
+        return true;
+    }
+
     private static void buildRandomMix(List<Slice> out, Random rng) {
         out.clear();
 
-        List<Block> blocks = new ArrayList<>();
-        Collections.addAll(blocks, CURATED_RANDOM_BLOCKS);
-        Collections.shuffle(blocks, rng);
-        for (int i = 0; i < Math.min(3, blocks.size()); i++) {
-            Block b = blocks.get(i);
-            Identifier id = BuiltInRegistries.BLOCK.getKey(b);
-            out.add(new Slice("block:" + id, SliceKind.BLOCK, b, null, null, null,
-                    b.getName().getString(), MorphCatalogScreen.resolveBlockIcon(b)));
+        List<EntityType<?>> mobs = new ArrayList<>();
+        for (EntityType<?> t : MobProfileRegistry.getAllMorphableCreatures()) {
+            Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(t);
+            Slice cand = new Slice("mob:" + id, SliceKind.MOB, null, t, null, null,
+                    t.getDescription().getString(), MorphCatalogScreen.resolveMobIcon(t));
+            if (isSliceUnlocked(cand)) mobs.add(t);
         }
-
-        List<EntityType<?>> mobs = new ArrayList<>(MobProfileRegistry.getAllMorphableCreatures());
         Collections.shuffle(mobs, rng);
         for (int i = 0; i < Math.min(3, mobs.size()); i++) {
             EntityType<?> t = mobs.get(i);
@@ -141,12 +188,28 @@ public class MorphRadialScreen extends Screen {
                     t.getDescription().getString(), MorphCatalogScreen.resolveMobIcon(t)));
         }
 
-        List<MorphPackRegistry.MorphPack> packs = new ArrayList<>(MorphPackRegistry.getAll());
+        List<MorphPackRegistry.MorphPack> packs = new ArrayList<>();
+        for (MorphPackRegistry.MorphPack pk : MorphPackRegistry.getAll()) {
+            Slice cand = new Slice("pack:" + pk.id(), SliceKind.PACK, null, pk.baseEntity(), pk.id(), null,
+                    pk.displayName(), new ItemStack(pk.iconItem()));
+            if (isSliceUnlocked(cand)) packs.add(pk);
+        }
         Collections.shuffle(packs, rng);
         for (int i = 0; i < Math.min(2, packs.size()); i++) {
             MorphPackRegistry.MorphPack pk = packs.get(i);
             out.add(new Slice("pack:" + pk.id(), SliceKind.PACK, null, pk.baseEntity(), pk.id(), null,
                     pk.displayName(), new ItemStack(pk.iconItem())));
+        }
+
+        int needBlocks = Math.max(3, 8 - out.size());
+        List<Block> blocks = new ArrayList<>();
+        Collections.addAll(blocks, CURATED_RANDOM_BLOCKS);
+        Collections.shuffle(blocks, rng);
+        for (int i = 0; i < Math.min(needBlocks, blocks.size()) && out.size() < 8; i++) {
+            Block b = blocks.get(i);
+            Identifier id = BuiltInRegistries.BLOCK.getKey(b);
+            out.add(new Slice("block:" + id, SliceKind.BLOCK, b, null, null, null,
+                    b.getName().getString(), MorphCatalogScreen.resolveBlockIcon(b)));
         }
         Collections.shuffle(out, rng);
     }
@@ -468,6 +531,7 @@ public class MorphRadialScreen extends Screen {
         String title;
         if (hoveredSlice >= 0 && hoveredSlice < n) {
             Slice hs = pageSlices.get(hoveredSlice);
+            boolean unlocked = isSliceUnlocked(hs);
             String tag = switch (hs.kind) {
                 case BLOCK -> " §7(Block)";
                 case MOB -> " §d(Mob)";
@@ -475,7 +539,7 @@ public class MorphRadialScreen extends Screen {
                 case PLAYER -> " §b(Player)";
                 case PRESET -> " §a★(" + (hs.preset != null ? hs.preset.describeSummary() : "Combo") + ")";
             };
-            title = "§b✦ §f" + hs.label + tag;
+            title = unlocked ? ("§b✦ §f" + hs.label + tag) : ("§c🔒 §7" + hs.label + " §e(Kill to unlock)");
         } else if (hoveredSlice == -2) {
             title = "§a✦ Human §7(R:Swarm)";
         } else if (isRandomMixMode) {
@@ -504,13 +568,18 @@ public class MorphRadialScreen extends Screen {
                 int ix = cx + (int) Math.round(Math.cos(theta) * midR);
                 int iy = cy + (int) Math.round(Math.sin(theta) * midR);
 
+                boolean unlocked = isSliceUnlocked(s);
                 g.fakeItem(s.icon, ix - 8, iy - (dense ? 8 : 11));
+                if (!unlocked) {
+                    g.centeredText(this.font, "§c🔒", ix + 6, iy - (dense ? 10 : 13), 0xFFFFD04A);
+                }
                 if (!dense || p > 0.25F) {
                     String shortName = s.label;
                     if (this.font.width(shortName) > chordPx) {
                         shortName = this.font.plainSubstrByWidth(shortName, Math.max(12, chordPx - 6)) + "..";
                     }
-                    g.centeredText(this.font, (p > 0.35F ? "§f§l" : "§7") + shortName, ix, iy + (dense ? 7 : 6), 0xFFFFFFFF);
+                    String col = !unlocked ? "§8" : (p > 0.35F ? "§f§l" : "§7");
+                    g.centeredText(this.font, col + shortName, ix, iy + (dense ? 7 : 6), 0xFFFFFFFF);
                 }
             }
         }
@@ -625,6 +694,13 @@ public class MorphRadialScreen extends Screen {
         }
         if (hoveredSlice >= 0 && hoveredSlice < pageSlices.size()) {
             Slice s = pageSlices.get(hoveredSlice);
+            if (!isSliceUnlocked(s)) {
+                playClick(0.65F);
+                if (mc != null && mc.player != null) {
+                    mc.player.sendOverlayMessage(Component.translatable("voxelshift.msg.mob_locked", Component.literal(s.label)));
+                }
+                return true;
+            }
             VoxelShiftConfig.get().pushRecent(s.key);
             switch (s.kind) {
                 case BLOCK -> ClientMorphBridge.sendAction(MorphActionPayload.morphBlock(s.block.defaultBlockState(), yaw));

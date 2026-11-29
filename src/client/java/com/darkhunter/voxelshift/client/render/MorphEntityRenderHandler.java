@@ -207,18 +207,36 @@ public final class MorphEntityRenderHandler {
             prevBearStand = bearStand;
             prevHopPhase = hopPhase;
 
+            if (!Float.isFinite(walkPos) || !Float.isFinite(walkSpeed)) {
+                walkPos = 0.0F;
+                prevWalkPos = 0.0F;
+                walkSpeed = 0.0F;
+                prevWalkSpeed = 0.0F;
+            }
+            if (walkPos > 10000.0F) {
+                float wrapped = walkPos % 1000.0F;
+                prevWalkPos = wrapped - (walkPos - prevWalkPos);
+                walkPos = wrapped;
+            }
+
             double dx = avatar.getX() - avatar.xOld;
             double dy = avatar.getY() - avatar.yOld;
             double dz = avatar.getZ() - avatar.zOld;
             float horiz = (float) Math.hypot(dx, dz);
+            if (horiz > 4.0F) {
+                horiz = 0.0F;
+            }
+            Vec3 vel = avatar.getDeltaMovement();
+            float velHoriz = (float) Math.hypot(vel.x, vel.z);
+            float effHoriz = Math.max(horiz, velHoriz * 0.85F);
             float total = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
 
             boolean inWater = avatar.isInWater();
             boolean onGround = avatar.onGround();
             boolean crouching = avatar.isShiftKeyDown();
 
-            float scaleNorm = Mth.clamp((float) Math.sqrt(data.morphScale()), 0.45F, 2.5F);
-            float rawSpeed = Mth.clamp((inWater ? Math.max(horiz, 0.08F) : horiz) * 4.0F / scaleNorm, 0.0F, 1.0F);
+            float scaleNorm = Mth.clamp((float) Math.pow(Math.max(0.01F, data.morphScale()), 0.14), 0.72F, 1.32F);
+            float rawSpeed = Mth.clamp((inWater ? Math.max(effHoriz, 0.08F) : effHoriz) * 4.5F / scaleNorm, 0.0F, 1.0F);
             walkSpeed = Mth.lerp(0.38F, walkSpeed, rawSpeed);
             if (walkSpeed > 0.004F) {
                 walkPos += walkSpeed * 0.85F;
@@ -277,7 +295,7 @@ public final class MorphEntityRenderHandler {
         }
     }
 
-    private static final List<VoxelCubeBatchRenderer.RenderVoxel> HURT_FLASH_BOX;
+    static final List<VoxelCubeBatchRenderer.RenderVoxel> HURT_FLASH_BOX;
     static {
         VoxelCubeBatchRenderer.RenderVoxel rv = new VoxelCubeBatchRenderer.RenderVoxel();
         rv.x = 0.0F;
@@ -289,6 +307,13 @@ public final class MorphEntityRenderHandler {
         rv.b = 40;
         rv.a = 115;
         HURT_FLASH_BOX = Collections.singletonList(rv);
+    }
+
+    public static float[] computeSmoothAvatarWalk(Avatar avatar, MorphData data, float partialTick) {
+        if (avatar == null || data == null) return new float[]{0.0F, 0.0F};
+        MobAnimTracker tr = ANIM_TRACKERS.computeIfAbsent(avatar.getUUID(), k -> new MobAnimTracker());
+        tr.stepIfNewTick(avatar, data);
+        return new float[]{tr.walkPos(partialTick), tr.walkSpeed(partialTick)};
     }
 
     public static void clearCache() {
@@ -549,7 +574,10 @@ public final class MorphEntityRenderHandler {
         Entity dummy = getOrCreateDummy(avatar.getUUID(), type, level);
         if (dummy == null) return;
 
-        MobAnimTracker tracker = ANIM_TRACKERS.computeIfAbsent(avatar.getUUID(), k -> new MobAnimTracker());
+        UUID trackerKey = (studioPreviewOverride != null || ChimeraPartRenderer.labPreviewOverride != null)
+                ? STUDIO_PREVIEW_UUID
+                : avatar.getUUID();
+        MobAnimTracker tracker = ANIM_TRACKERS.computeIfAbsent(trackerKey, k -> new MobAnimTracker());
         tracker.stepIfNewTick(avatar, data);
 
         MorphPackRegistry.MorphPack pack = data.resolvePack();
@@ -590,7 +618,7 @@ public final class MorphEntityRenderHandler {
 
                 float smoothSpeed = tracker.walkSpeed(partialTick);
                 float smoothPos = tracker.walkPos(partialTick);
-                if (mobState instanceof HumanoidRenderState) {
+                if (mobState instanceof HumanoidRenderState && !data.hasCustomScale()) {
                     smoothSpeed = Math.max(avatarState.walkAnimationSpeed, smoothSpeed);
                     smoothPos = avatarState.walkAnimationPos;
                 } else if (avatar.isInWater() && smoothSpeed < 0.35F) {
@@ -602,6 +630,7 @@ public final class MorphEntityRenderHandler {
                 lrs.hasRedOverlay = avatarState.hasRedOverlay;
                 lrs.deathTime = avatarState.deathTime;
                 lrs.isInWater = avatar.isInWater();
+                lrs.isBaby = MobVariantRegistry.isBabyVariant(data.variantIndex()) && MobVariantRegistry.canBeBaby(type);
 
                 lrs.pose = (mobState instanceof HumanoidRenderState) ? avatar.getPose() : net.minecraft.world.entity.Pose.STANDING;
                 if (lrs.scale <= 0.01F) lrs.scale = 1.0F;
@@ -748,7 +777,7 @@ public final class MorphEntityRenderHandler {
             crs.swelling = emRoar ? 0.55F : (data.primaryCooldownTicks() > 75 ? (data.primaryCooldownTicks() - 75) / 15.0F : 0.0F);
         } else if (mobState instanceof FoxRenderState frs) {
             Fox.Variant[] vals = Fox.Variant.values();
-            frs.variant = vals[Math.floorMod(data.variantIndex(), vals.length)];
+            frs.variant = vals[Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), vals.length)];
             frs.isSitting = emSit || (crouching && !moving);
             frs.isSleeping = emSleep;
             frs.isCrouching = !emSit && !emSleep && crouching && moving;
@@ -761,7 +790,9 @@ public final class MorphEntityRenderHandler {
             fls.lieDownAmount = emSleep ? 1.0F : 0.0F;
             if (fls instanceof CatRenderState catState) {
                 CatVariant cv = MobVariantRegistry.resolveRegistryVariant(level, Registries.CAT_VARIANT, data.variantIndex());
-                if (cv != null) catState.texture = cv.adultAssetInfo().texturePath();
+                if (cv != null) {
+                    catState.texture = fls.isBaby ? cv.babyAssetInfo().texturePath() : cv.adultAssetInfo().texturePath();
+                }
             }
         } else if (mobState instanceof VillagerRenderState vrs) {
             vrs.villagerData = MobVariantRegistry.resolveVillagerData(data.variantIndex(), level);
@@ -774,19 +805,20 @@ public final class MorphEntityRenderHandler {
             tfrs.patternColor = tv.patternColor().getTextureDiffuseColor();
         } else if (mobState instanceof SalmonRenderState salRs) {
             Salmon.Variant[] vals = Salmon.Variant.values();
-            salRs.variant = vals[Math.floorMod(data.variantIndex(), vals.length)];
+            salRs.variant = vals[Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), vals.length)];
         } else if (mobState instanceof PigRenderState pigRs) {
             PigVariant pv = MobVariantRegistry.resolveRegistryVariant(level, Registries.PIG_VARIANT, data.variantIndex());
             if (pv != null) pigRs.variant = pv;
+            pigRs.saddle = data.specialToggle() ? new ItemStack(Items.SADDLE) : ItemStack.EMPTY;
         } else if (mobState instanceof CowRenderState cowRs) {
             CowVariant cw = MobVariantRegistry.resolveRegistryVariant(level, Registries.COW_VARIANT, data.variantIndex());
             if (cw != null) cowRs.variant = cw;
         } else if (mobState instanceof LlamaRenderState llRs) {
             Llama.Variant[] vals = Llama.Variant.values();
-            llRs.variant = vals[Math.floorMod(data.variantIndex(), vals.length)];
+            llRs.variant = vals[Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), vals.length)];
         } else if (mobState instanceof AxolotlRenderState ars) {
             Axolotl.Variant[] vals = Axolotl.Variant.values();
-            ars.variant = vals[Math.floorMod(data.variantIndex(), vals.length)];
+            ars.variant = vals[Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), vals.length)];
 
             float waterF = tr.axInWater(partialTick);
             ars.inWaterFactor = waterF;
@@ -814,7 +846,7 @@ public final class MorphEntityRenderHandler {
             }
         } else if (mobState instanceof ParrotRenderState prs) {
             Parrot.Variant[] vals = Parrot.Variant.values();
-            prs.variant = vals[Math.floorMod(data.variantIndex(), vals.length)];
+            prs.variant = vals[Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), vals.length)];
             prs.pose = emDance
                     ? ParrotModel.Pose.PARTY
                     : ((!onGround || avatar.getDeltaMovement().y > 0.05)
@@ -823,7 +855,7 @@ public final class MorphEntityRenderHandler {
             prs.flapAngle = !onGround ? (0.5F + 0.5F * Mth.sin(age * 0.9F)) : (emDance ? 0.45F * Mth.abs(Mth.sin(age * 0.8F)) : 0.0F);
         } else if (mobState instanceof RabbitRenderState rrs) {
             Rabbit.Variant[] vals = Rabbit.Variant.values();
-            rrs.variant = vals[Math.floorMod(data.variantIndex(), vals.length)];
+            rrs.variant = vals[Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), vals.length)];
             rrs.jumpCompletion = tr.hopPhase(partialTick);
             rrs.hopAnimationState.stop();
             if (moving || !onGround || emWag || emDance) {
@@ -833,7 +865,7 @@ public final class MorphEntityRenderHandler {
             trs.isOnLand = !inWater;
         } else if (mobState instanceof PandaRenderState pnd) {
             Panda.Gene[] genes = Panda.Gene.values();
-            pnd.variant = genes[Math.floorMod(data.variantIndex(), genes.length)];
+            pnd.variant = genes[Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), genes.length)];
             pnd.isSitting = emSit || (crouching && !moving);
             pnd.sitAmount = emSit ? 1.0F : tr.sitBlend(partialTick);
             pnd.rollAmount = (emSpin || tr.skillAnimTicks > 0) ? 1.0F : 0.0F;
@@ -842,7 +874,7 @@ public final class MorphEntityRenderHandler {
             pbr.standScale = (emRoar || data.isCarryingEntity()) ? 1.0F : tr.bearStand(partialTick);
         } else if (mobState instanceof MushroomCowRenderState mrs) {
             MushroomCow.Variant[] vals = MushroomCow.Variant.values();
-            mrs.variant = vals[Math.floorMod(data.variantIndex(), vals.length)];
+            mrs.variant = vals[Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), vals.length)];
         } else if (mobState instanceof EnderDragonRenderState drs) {
             drs.flapTime = (age * 0.055F) % 1.0F;
             drs.hasRedOverlay = avatarState.hasRedOverlay;
@@ -907,7 +939,7 @@ public final class MorphEntityRenderHandler {
             }
         } else if (mobState instanceof CreakingRenderState crk) {
             crk.eyesGlowing = true;
-            crk.canMove = !data.specialToggle();
+            crk.canMove = moving || !data.specialToggle();
             if (tr.attackTicks > 0) crk.attackAnimationState.copyFrom(tr.attackAnim);
         } else if (mobState instanceof ArmadilloRenderState arm) {
             arm.isHidingInShell = data.specialToggle() || crouching || emSleep;
@@ -919,13 +951,16 @@ public final class MorphEntityRenderHandler {
             rav.roarAnimation = emRoar ? 0.9F : (tr.skillAnimTicks > 0 ? tr.skillAnimTicks / 20.0F : 0.0F);
         } else if (mobState instanceof SlimeRenderState slm) {
             slm.squish = tr.squish;
-            slm.size = data.variantIndex() == 0 ? 2 : data.variantIndex();
+            int sz = MobVariantRegistry.baseVariantIndex(data.variantIndex());
+            slm.size = sz == 0 ? 2 : sz;
         } else if (mobState instanceof StriderRenderState str) {
             BlockPos bp = avatar.blockPosition();
             boolean warmLava = avatar.isInLava()
                     || level.getFluidState(bp).is(FluidTags.LAVA)
                     || level.getFluidState(bp.below()).is(FluidTags.LAVA);
             str.isSuffocating = !warmLava;
+            str.saddle = data.specialToggle() ? new ItemStack(Items.SADDLE) : ItemStack.EMPTY;
+            str.isRidden = !avatar.getPassengers().isEmpty();
         } else if (mobState instanceof ShulkerRenderState sh) {
             sh.color = MobVariantRegistry.resolveShulkerColor(data.variantIndex());
             boolean closed = data.specialToggle() || crouching;
@@ -945,7 +980,8 @@ public final class MorphEntityRenderHandler {
             wf.tailAngle = emWag ? (0.85F + 0.65F * Mth.sin(age * 1.45F)) : (0.65F + 0.35F * Mth.sin(age * 0.25F));
             WolfVariant wv = MobVariantRegistry.resolveRegistryVariant(level, Registries.WOLF_VARIANT, data.variantIndex());
             if (wv != null) {
-                wf.texture = wf.isAngry ? wv.adultInfo().angry().texturePath() : wv.adultInfo().wild().texturePath();
+                var wInfo = wf.isBaby ? wv.babyInfo() : wv.adultInfo();
+                wf.texture = wf.isAngry ? wInfo.angry().texturePath() : wInfo.wild().texturePath();
             }
         } else if (mobState instanceof EquineRenderState eq) {
             eq.animateTail = moving || emWag;
@@ -1128,6 +1164,13 @@ public final class MorphEntityRenderHandler {
             }
         }
 
+        boolean isBabyFlag = MobVariantRegistry.isBabyVariant(data.variantIndex()) && MobVariantRegistry.canBeBaby(dummy.getType());
+        if (dummy instanceof net.minecraft.world.entity.AgeableMob ageable) {
+            ageable.setBaby(isBabyFlag);
+        } else if (dummy instanceof net.minecraft.world.entity.Mob mobDummy) {
+            mobDummy.setBaby(isBabyFlag);
+        }
+
         if (dummy instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dummyDragon) {
             int curTick = player.tickCount;
             if (tr.lastDragonHistTick < 0 || Math.abs(curTick - tr.lastDragonHistTick) > 6) {
@@ -1140,14 +1183,15 @@ public final class MorphEntityRenderHandler {
                 tr.lastDragonHistTick = curTick;
             }
         } else if (dummy instanceof AbstractCubeMob cube) {
-            int sz = data.variantIndex() == 0 ? 2 : data.variantIndex();
+            int sz = MobVariantRegistry.baseVariantIndex(data.variantIndex());
+            if (sz == 0) sz = 2;
             if (cube.getSize() != sz) cube.setSize(sz, false);
         } else if (dummy instanceof Sheep sheep) {
-            DyeColor col = DyeColor.byId(Math.floorMod(data.variantIndex(), DyeColor.values().length));
+            DyeColor col = DyeColor.byId(Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), DyeColor.values().length));
             if (sheep.getColor() != col) sheep.setColor(col);
         } else if (dummy instanceof CopperGolem golem) {
             WeatheringCopper.WeatherState[] states = WeatheringCopper.WeatherState.values();
-            WeatheringCopper.WeatherState target = states[Math.floorMod(data.variantIndex(), states.length)];
+            WeatheringCopper.WeatherState target = states[Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), states.length)];
             if (golem.getWeatherState() != target) golem.setWeatherState(target);
         } else if (dummy instanceof Armadillo armadillo) {
             Armadillo.ArmadilloState want = (data.specialToggle() || player.isShiftKeyDown())
@@ -1155,7 +1199,7 @@ public final class MorphEntityRenderHandler {
                     : Armadillo.ArmadilloState.IDLE;
             if (armadillo.getState() != want) armadillo.switchToState(want);
         } else if (dummy instanceof Pufferfish puff) {
-            int pState = Math.floorMod(data.variantIndex(), 3);
+            int pState = Math.floorMod(MobVariantRegistry.baseVariantIndex(data.variantIndex()), 3);
             if (puff.getPuffState() != pState) puff.setPuffState(pState);
         } else if (dummy instanceof SnowGolem sg) {
             boolean wantPumpkin = !data.specialToggle();

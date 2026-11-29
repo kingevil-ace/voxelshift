@@ -67,9 +67,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class EntityDisguiseRenderHandler {
     private static final BlockDisplayContext DISPLAY_CONTEXT = BlockDisplayContext.create();
     private static boolean guardReentrant = false;
+    private static boolean submittingDisguisedHurt = false;
     private static PlayerModel cachedWidePlayerModel;
     private static PlayerModel cachedSlimPlayerModel;
     private static final Map<UUID, Integer> LAST_DRAGON_HIST_TICK = new ConcurrentHashMap<>();
+
+    public static boolean isSubmittingDisguisedHurt() {
+        return submittingDisguisedHurt;
+    }
 
     public static void clearCache() {
         cachedWidePlayerModel = null;
@@ -90,8 +95,17 @@ public final class EntityDisguiseRenderHandler {
         acc.voxelshift$setMobAnimFlags(attackAnim, aggressive, airborne, baby);
         acc.voxelshift$setLiveYaw(state.bodyRot);
 
+        state.hasRedOverlay = state.hasRedOverlay || entity.hurtTime > 0 || entity.deathTime > 0;
+
         EntityDisguiseData disguise = EntityDisguiseManager.getClient(entity.getUUID());
         acc.voxelshift$setEntityDisguise(disguise);
+        if (disguise != null && disguise.altersHitbox()) {
+            var expected = disguise.computeDimensions(entity.getPose());
+            if (expected != null && (Math.abs(entity.getBbWidth() - expected.width()) > 0.03F
+                    || Math.abs(entity.getBbHeight() - expected.height()) > 0.03F)) {
+                entity.refreshDimensions();
+            }
+        }
         if (disguise != null && disguise.kind() == EntityDisguiseData.Kind.SKIN_IMPRINT) {
             PlayerSkin sk = PlayerDisguiseSkinCache.resolveSkin(disguise.playerName());
             acc.voxelshift$setSkinImprintTexture(sk != null ? sk.body().texturePath() : null);
@@ -112,8 +126,17 @@ public final class EntityDisguiseRenderHandler {
 
         acc.voxelshift$setLiveYaw(Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot()) + 180.0F);
 
+        state.hasRedOverlay = state.hasRedOverlay || entity.hurtTime > 0 || entity.deathTime > 0;
+
         EntityDisguiseData disguise = EntityDisguiseManager.getClient(entity.getUUID());
         acc.voxelshift$setEntityDisguise(disguise);
+        if (disguise != null && disguise.altersHitbox()) {
+            var expected = disguise.computeDimensions(entity.getPose());
+            if (expected != null && (Math.abs(entity.getBbWidth() - expected.width()) > 0.03F
+                    || Math.abs(entity.getBbHeight() - expected.height()) > 0.03F)) {
+                entity.refreshDimensions();
+            }
+        }
         if (disguise != null && disguise.kind() == EntityDisguiseData.Kind.SKIN_IMPRINT) {
             PlayerSkin sk = PlayerDisguiseSkinCache.resolveSkin(disguise.playerName());
             acc.voxelshift$setSkinImprintTexture(sk != null ? sk.body().texturePath() : null);
@@ -252,7 +275,8 @@ public final class EntityDisguiseRenderHandler {
         }
         poseStack.scale(-totalScale, -totalScale, totalScale);
         poseStack.translate(0.0F, -1.501F, 0.0F);
-        collector.submitModelPart(model.root(), poseStack, RenderTypes.entityTranslucent(tex), state.lightCoords, overlay, null);
+        collector.submitModelPart(model.root(), poseStack, RenderTypes.entityTranslucent(tex),
+                state.lightCoords, overlay, null, red ? 0xFFFF6666 : -1, null);
         poseStack.popPose();
         return true;
     }
@@ -268,6 +292,7 @@ public final class EntityDisguiseRenderHandler {
     ) {
         if (blockState == null || blockState.isAir()) return false;
         BlockPos safePos = pos != null ? pos : BlockPos.ZERO;
+        boolean red = state.hasRedOverlay || state.deathTime > 0.0F;
 
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(-state.bodyRot));
@@ -288,17 +313,25 @@ public final class EntityDisguiseRenderHandler {
             mb.biome = level.getBiome(safePos);
             mb.cardinalLighting = level.cardinalLighting();
             mb.lightEngine = level.getLightEngine();
+            poseStack.pushPose();
             poseStack.translate(-0.5, 0.0, -0.5);
             collector.submitMovingBlock(poseStack, mb, state.outlineColor);
+            poseStack.popPose();
         } else {
             EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
             BlockModelResolver resolver = ((EntityRenderDispatcherMixin) (Object) dispatcher).voxelshift$getBlockModelResolver();
             BlockModelRenderState bmr = new BlockModelRenderState();
             resolver.update(bmr, blockState, DISPLAY_CONTEXT);
             if (!bmr.isEmpty()) {
+                int overlay = OverlayTexture.pack(OverlayTexture.u(0.0F), OverlayTexture.v(red));
+                poseStack.pushPose();
                 poseStack.translate(-0.5, 0.0, -0.5);
-                bmr.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
+                bmr.submit(poseStack, collector, state.lightCoords, overlay, state.outlineColor);
+                poseStack.popPose();
             }
+        }
+        if (red) {
+            VoxelCubeBatchRenderer.submitBatch(poseStack, collector, MorphEntityRenderHandler.HURT_FLASH_BOX, state.lightCoords);
         }
         poseStack.popPose();
         return true;
@@ -333,7 +366,13 @@ public final class EntityDisguiseRenderHandler {
             poseStack.scale(disguiseScale, disguiseScale, disguiseScale);
         }
         if (off != null && off != Vec3.ZERO) poseStack.translate(off.x, off.y, off.z);
-        renderer.submit(targetState, poseStack, collector, cameraState);
+        boolean prevHurt = submittingDisguisedHurt;
+        submittingDisguisedHurt = sourceState.hasRedOverlay || sourceState.deathTime > 0.0F;
+        try {
+            renderer.submit(targetState, poseStack, collector, cameraState);
+        } finally {
+            submittingDisguisedHurt = prevHurt;
+        }
         poseStack.popPose();
         return true;
     }
@@ -369,8 +408,11 @@ public final class EntityDisguiseRenderHandler {
             dl.attackAnim = atk;
             dl.oAttackAnim = atk;
             dl.swinging = atk > 0.05F;
-            dl.hurtTime = sourceState.hasRedOverlay ? 6 : 0;
+            dl.hurtTime = (sourceState.hasRedOverlay || sourceState.deathTime > 0.0F) ? 10 : 0;
             dl.deathTime = (int) sourceState.deathTime;
+        }
+        if (dummy instanceof net.minecraft.world.entity.npc.villager.VillagerDataHolder vdh) {
+            vdh.setVillagerData(net.minecraft.world.entity.npc.villager.Villager.createDefaultVillagerData());
         }
 
         if (dummy instanceof EnderDragon dummyDragon) {

@@ -128,7 +128,8 @@ public final class VoxelShiftNetworking {
             case RELEASE_GRID_SNAP -> MorphManager.releaseGridSnap(player);
             case ROTATE_OR_VARIANT -> {
                 if (current.isMob()) {
-                    int step = payload.blockStateId() < 0 ? -1 : 1;
+                    int raw = payload.blockStateId();
+                    int step = raw == 99 ? 99 : (raw < 0 ? -1 : 1);
                     MobSkillExecutor.cycleMobVariant(player, current, step);
                 } else if (current.mode() == MorphMode.SWARM) {
                     SwarmAdaptationEngine.cycleManualForm(player);

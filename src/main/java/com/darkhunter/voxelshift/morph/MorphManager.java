@@ -71,6 +71,9 @@ public final class MorphManager {
     private static final Identifier MOD_SCALE_JUMP = VoxelShiftMod.id("morph_scale_jump");
     private static final Identifier MOD_SCALE_SAFE_FALL = VoxelShiftMod.id("morph_scale_safe_fall");
     private static final Identifier MOD_SCALE_DAMAGE = VoxelShiftMod.id("morph_scale_damage");
+    private static final Identifier MOD_SCALE_HEALTH = VoxelShiftMod.id("morph_scale_health");
+    private static final Identifier MOD_SCALE_KNOCKBACK = VoxelShiftMod.id("morph_scale_knockback");
+    private static final Identifier MOD_SCALE_SPEED = VoxelShiftMod.id("morph_scale_speed");
 
     public static MorphData get(Player player) {
         if (player == null) return MorphData.HUMAN;
@@ -427,6 +430,13 @@ public final class MorphManager {
             morphIntoHuman(player);
             return;
         }
+        Identifier lockedDonor = findFirstLockedChimeraDonor(player, spec);
+        if (lockedDonor != null) {
+            EntityType<?> lt = BuiltInRegistries.ENTITY_TYPE.getValue(lockedDonor);
+            Component name = lt != null ? lt.getDescription() : Component.literal(lockedDonor.getPath());
+            player.sendOverlayMessage(Component.translatable("voxelshift.msg.chimera_part_locked", name));
+            return;
+        }
         MorphData prev = get(player.getUUID(), false);
         float scale = rawScale > 0.0F ? MorphData.sanitizeScale(rawScale) : prev.morphScale();
         MorphData next = new MorphData(
@@ -491,6 +501,13 @@ public final class MorphManager {
                 if (preset.isChimera()) {
                     ChimeraSpec ch = ChimeraSpec.decode(preset.chimeraSpec);
                     if (ch != null && ch.resolveBody() != null) {
+                        Identifier locked = findFirstLockedChimeraDonor(player, ch);
+                        if (locked != null) {
+                            EntityType<?> lt = BuiltInRegistries.ENTITY_TYPE.getValue(locked);
+                            Component name = lt != null ? lt.getDescription() : Component.literal(locked.getPath());
+                            player.sendOverlayMessage(Component.translatable("voxelshift.msg.chimera_part_locked", name));
+                            return;
+                        }
                         next = new MorphData(MorphMode.MOB, Blocks.AIR.defaultBlockState(), ch.bodyId(),
                                 false, 0, false, 0, 0, 0, preset.variantIndex, preset.specialToggle,
                                 0, 0, prev.transitionEpoch() + 1, "", "", sc, ch.encode(), 0, 0, 0);
@@ -498,6 +515,11 @@ public final class MorphManager {
                 } else if (preset.isPack()) {
                     MorphPackRegistry.MorphPack pack = MorphPackRegistry.get(preset.targetId.substring(5));
                     if (pack != null) {
+                        if (!isFormUnlockedFor(player, "pack:" + pack.id())
+                                && !isFormUnlockedFor(player, "mob:" + BuiltInRegistries.ENTITY_TYPE.getKey(pack.baseEntity()))) {
+                            player.sendOverlayMessage(Component.translatable("voxelshift.msg.mob_locked", pack.baseEntity().getDescription()));
+                            return;
+                        }
                         next = new MorphData(MorphMode.MOB, Blocks.AIR.defaultBlockState(),
                                 BuiltInRegistries.ENTITY_TYPE.getKey(pack.baseEntity()),
                                 false, 0, false, 0, 0, 0, preset.variantIndex, preset.specialToggle,
@@ -508,6 +530,10 @@ public final class MorphManager {
                     if (eid != null && BuiltInRegistries.ENTITY_TYPE.containsKey(eid)) {
                         EntityType<?> t = BuiltInRegistries.ENTITY_TYPE.getValue(eid);
                         if (t != EntityTypes.PLAYER) {
+                            if (!isFormUnlockedFor(player, "mob:" + eid)) {
+                                player.sendOverlayMessage(Component.translatable("voxelshift.msg.mob_locked", t.getDescription()));
+                                return;
+                            }
                             next = new MorphData(MorphMode.MOB, Blocks.AIR.defaultBlockState(), eid,
                                     false, 0, false, 0, 0, 0, preset.variantIndex, preset.specialToggle,
                                     0, 0, prev.transitionEpoch() + 1, "", "", sc, "", 0, 0, 0);
@@ -858,7 +884,8 @@ public final class MorphManager {
         if (cur.hasGameplayMob()) {
             EntityType<?> type = cur.hasPossessedHost() ? cur.resolvePossessedHostType() : resolveEffectiveVoiceType(cur);
             SoundEvent voice = resolveMobVoice(type);
-            float scalePitch = Mth.clamp(1.0F / (float) Math.pow(cur.morphScale(), 0.32), 0.50F, 1.85F);
+            float babyPitch = (MobVariantRegistry.isBabyVariant(cur.variantIndex()) && MobVariantRegistry.canBeBaby(type)) ? 1.45F : 1.0F;
+            float scalePitch = Mth.clamp((1.0F / (float) Math.pow(cur.morphScale(), 0.32)) * babyPitch, 0.50F, 2.0F);
             level.playSound(null, player.blockPosition(), voice, SoundSource.PLAYERS,
                     Mth.clamp(0.85F + 0.25F * cur.morphScale(), 0.7F, 2.2F),
                     scalePitch * (0.95F + level.getRandom().nextFloat() * 0.12F));
@@ -940,18 +967,38 @@ public final class MorphManager {
 
     public static boolean isFormUnlockedFor(ServerPlayer player, String key) {
         if (player == null) return true;
-
+        if (key != null && (key.startsWith("block:") || key.startsWith("player:"))) return true;
         if (player.isCreative() || isMultiplayerServer(player)) return true;
         return VoxelShiftConfig.get().isUnlocked(key);
     }
 
+    public static Identifier findFirstLockedChimeraDonor(ServerPlayer player, ChimeraSpec spec) {
+        if (player == null || spec == null) return null;
+        if (player.isCreative() || isMultiplayerServer(player) || !VoxelShiftConfig.get().survivalUnlockMode) return null;
+        Identifier[] donors = {
+                spec.bodyId(), spec.headId(), spec.armsId(), spec.legsId(), spec.wingsId(),
+                spec.primarySkillId(), spec.secondarySkillId(), spec.passiveDonorId()
+        };
+        for (Identifier id : donors) {
+            if (id != null && !isFormUnlockedFor(player, "mob:" + id)) {
+                return id;
+            }
+        }
+        return null;
+    }
+
+    public static boolean isChimeraUnlockedFor(ServerPlayer player, ChimeraSpec spec) {
+        return findFirstLockedChimeraDonor(player, spec) == null;
+    }
+
     public static void unlockForPlayer(ServerPlayer player, String key, String displayName) {
         if (player == null || key == null || key.isEmpty() || key.startsWith("block:")) return;
-        if (!VoxelShiftConfig.get().survivalUnlockMode || isMultiplayerServer(player)) return;
         if (VoxelShiftConfig.get().unlock(key)) {
-            player.sendOverlayMessage(Component.translatable("voxelshift.msg.unlocked", displayName));
-            player.level().sendParticles(ParticleTypes.ENCHANT, player.getX(), player.getY() + 1.0, player.getZ(), 24, 0.5, 0.8, 0.5, 0.4);
-            player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7F, 1.35F);
+            if (!isMultiplayerServer(player)) {
+                player.sendOverlayMessage(Component.translatable("voxelshift.msg.unlocked", displayName));
+                player.level().sendParticles(ParticleTypes.ENCHANT, player.getX(), player.getY() + 1.0, player.getZ(), 24, 0.5, 0.8, 0.5, 0.4);
+                player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.7F, 1.35F);
+            }
         }
     }
 
@@ -1098,18 +1145,25 @@ public final class MorphManager {
             float phys = MorphData.clampPhysicalScale(sc);
             putModifier(player, Attributes.SCALE, MOD_SCALE, phys - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
             if (sc > 1.0F) {
-                double reachMult = Math.min(2.5, (phys - 1.0) * 0.65);
+                double hpMult = Math.min(19.0, Math.pow(sc, 0.65) - 1.0);
+                putModifier(player, Attributes.MAX_HEALTH, MOD_SCALE_HEALTH, hpMult, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+                double reachMult = Math.min(8.0, (phys - 1.0) * 0.85);
                 putModifier(player, Attributes.ENTITY_INTERACTION_RANGE, MOD_SCALE_ENTITY_REACH, reachMult, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
                 putModifier(player, Attributes.BLOCK_INTERACTION_RANGE, MOD_SCALE_BLOCK_REACH, reachMult, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-                putModifier(player, Attributes.STEP_HEIGHT, MOD_SCALE_STEP, Math.min(3.4, (phys - 1.0) * 0.65), AttributeModifier.Operation.ADD_VALUE);
-                putModifier(player, Attributes.CAMERA_DISTANCE, MOD_SCALE_CAMERA, Math.min(48.0, (sc - 1.0) * 3.4), AttributeModifier.Operation.ADD_VALUE);
-                putModifier(player, Attributes.JUMP_STRENGTH, MOD_SCALE_JUMP, Math.min(0.75, (phys - 1.0) * 0.14), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-                putModifier(player, Attributes.SAFE_FALL_DISTANCE, MOD_SCALE_SAFE_FALL, Math.min(24.0, (phys - 1.0) * 3.5), AttributeModifier.Operation.ADD_VALUE);
-                putModifier(player, Attributes.ATTACK_DAMAGE, MOD_SCALE_DAMAGE, Math.min(2.5, (phys - 1.0) * 0.40), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+                putModifier(player, Attributes.STEP_HEIGHT, MOD_SCALE_STEP, Math.min(6.0, (phys - 1.0) * 0.85), AttributeModifier.Operation.ADD_VALUE);
+                putModifier(player, Attributes.CAMERA_DISTANCE, MOD_SCALE_CAMERA, Math.min(64.0, (sc - 1.0) * 3.4), AttributeModifier.Operation.ADD_VALUE);
+                putModifier(player, Attributes.JUMP_STRENGTH, MOD_SCALE_JUMP, Math.min(1.10, (phys - 1.0) * 0.16), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+                putModifier(player, Attributes.SAFE_FALL_DISTANCE, MOD_SCALE_SAFE_FALL, Math.min(32.0, (phys - 1.0) * 4.0), AttributeModifier.Operation.ADD_VALUE);
+                putModifier(player, Attributes.ATTACK_DAMAGE, MOD_SCALE_DAMAGE, Math.min(6.0, (phys - 1.0) * 0.55), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+                putModifier(player, Attributes.ATTACK_KNOCKBACK, MOD_SCALE_KNOCKBACK, Math.min(6.0, (phys - 1.0) * 0.45), AttributeModifier.Operation.ADD_VALUE);
+                putModifier(player, Attributes.MOVEMENT_SPEED, MOD_SCALE_SPEED, Math.min(0.85, (phys - 1.0) * 0.12), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
             } else {
-                double tinyDelta = Math.max(-0.45, (phys - 1.0) * 0.50);
+                double tinyHpMult = Math.max(-0.85, Math.pow(Math.max(0.0001, sc), 0.35) - 1.0);
+                putModifier(player, Attributes.MAX_HEALTH, MOD_SCALE_HEALTH, tinyHpMult, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+                double tinyDelta = Math.max(-0.55, (phys - 1.0) * 0.55);
                 putModifier(player, Attributes.ENTITY_INTERACTION_RANGE, MOD_SCALE_ENTITY_REACH, tinyDelta, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
-                putModifier(player, Attributes.ATTACK_DAMAGE, MOD_SCALE_DAMAGE, Math.max(-0.40, (phys - 1.0) * 0.40), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+                putModifier(player, Attributes.BLOCK_INTERACTION_RANGE, MOD_SCALE_BLOCK_REACH, tinyDelta * 0.5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+                putModifier(player, Attributes.ATTACK_DAMAGE, MOD_SCALE_DAMAGE, Math.max(-0.55, (phys - 1.0) * 0.45), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
                 if (sc <= 0.5F && player.getAttribute(Attributes.FALL_DAMAGE_MULTIPLIER) != null
                         && player.getAttribute(Attributes.FALL_DAMAGE_MULTIPLIER).getModifier(MOD_FALL_MULT) == null) {
                     putModifier(player, Attributes.FALL_DAMAGE_MULTIPLIER, MOD_FALL_MULT, -0.5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
@@ -1117,7 +1171,8 @@ public final class MorphManager {
             }
         }
 
-        double newMax = Math.max(1.0, player.getMaxHealth());
+        double newMax = Math.max(2.0, player.getMaxHealth());
+        boolean scaleChanged = (prev != null && next != null && Math.abs(prev.morphScale() - next.morphScale()) > 0.0001F);
         if (useHealthMemory && switchedForm) {
             Map<String, FormHealthMemory> memMap = FORM_HEALTH_MEMORY.get(player.getUUID());
             String nextKey = formHealthKey(next);
@@ -1125,20 +1180,19 @@ public final class MorphManager {
             if (remembered != null) {
                 long elapsed = gameTime - remembered.savedGameTime();
                 if (elapsed >= HEALTH_MEMORY_TICKS) {
-
                     memMap.remove(nextKey);
                     player.setHealth((float) newMax);
                 } else {
-
                     float restoredHp = Mth.clamp((float) newMax - remembered.missingHp(), 1.0F, (float) newMax);
                     player.setHealth(restoredHp);
                 }
             } else {
-
                 player.setHealth((float) newMax);
             }
+        } else if (scaleChanged && oldMax > 0.0) {
+            float ratio = Mth.clamp(currentHpBefore / (float) oldMax, 0.05F, 1.0F);
+            player.setHealth(Mth.clamp((float) (newMax * ratio), 1.0F, (float) newMax));
         } else {
-
             player.setHealth(Mth.clamp(currentHpBefore, 1.0F, (float) newMax));
         }
 
@@ -1190,6 +1244,9 @@ public final class MorphManager {
         removeModifier(player, Attributes.JUMP_STRENGTH, MOD_SCALE_JUMP);
         removeModifier(player, Attributes.SAFE_FALL_DISTANCE, MOD_SCALE_SAFE_FALL);
         removeModifier(player, Attributes.ATTACK_DAMAGE, MOD_SCALE_DAMAGE);
+        removeModifier(player, Attributes.MAX_HEALTH, MOD_SCALE_HEALTH);
+        removeModifier(player, Attributes.ATTACK_KNOCKBACK, MOD_SCALE_KNOCKBACK);
+        removeModifier(player, Attributes.MOVEMENT_SPEED, MOD_SCALE_SPEED);
     }
 
     private static void putModifier(Player player, Holder<Attribute> attr, Identifier id, double value, AttributeModifier.Operation op) {
@@ -1258,14 +1315,18 @@ public final class MorphManager {
                 EntityDimensions base = type.getDimensions();
                 float scale = 1.0F;
                 if (!data.isPack() && (type == EntityTypes.SLIME || type == EntityTypes.MAGMA_CUBE || type == EntityTypes.SULFUR_CUBE)) {
-                    int sz = Math.max(1, data.variantIndex() == 0 ? 2 : data.variantIndex());
+                    int sz = MobVariantRegistry.baseVariantIndex(data.variantIndex());
+                    if (sz == 0) sz = 2;
                     scale = sz * 0.52F;
+                }
+                if (!data.isPack() && MobVariantRegistry.isBabyVariant(data.variantIndex()) && MobVariantRegistry.canBeBaby(type)) {
+                    scale *= 0.55F;
                 }
                 MorphPackRegistry.MorphPack pack = data.resolvePack();
                 float extraH = pack != null ? pack.extraHitboxHeight() : 0.0F;
-                float w = Mth.clamp(base.width() * scale, 0.3F, 4.5F);
-                float h = Mth.clamp(base.height() * scale + extraH, 0.35F, 6.0F);
-                float eye = Mth.clamp(base.eyeHeight() * scale + extraH * 0.82F, 0.25F, Math.max(0.25F, h - 0.12F));
+                float w = Mth.clamp(base.width() * scale, 0.25F, 4.5F);
+                float h = Mth.clamp(base.height() * scale + extraH, 0.28F, 6.0F);
+                float eye = Mth.clamp(base.eyeHeight() * scale + extraH * 0.82F, 0.20F, Math.max(0.20F, h - 0.10F));
                 return EntityDimensions.scalable(w, h).withEyeHeight(eye);
             }
         }
@@ -1382,6 +1443,7 @@ public final class MorphManager {
         MorphTrialManager.tickCheck(player, cur);
         UniversalMountManager.tickMountSteering(player);
         MorphInteractionManager.tickServerPlayer(player, cur);
+        MorphTradingManager.tickPiglinBartering(player, cur);
         MorphMasteryManager.tickPassiveMastery(player, cur);
 
         if (cur.primaryCooldownTicks() > 0 || cur.secondaryCooldownTicks() > 0 || (cur.emoteId() > 0 && cur.emoteTicks() > 0)) {

@@ -75,6 +75,14 @@ public final class VoxelShiftCommands {
                     MorphManager.morphIntoHuman(ctx.getSource().getPlayerOrException());
                     return 1;
                 }))
+                .then(Commands.literal("trade").executes(ctx -> {
+                    ServerPlayer p = ctx.getSource().getPlayerOrException();
+                    if (!com.darkhunter.voxelshift.morph.MorphTradingManager.tryOpenVillagerTrade(p, p)) {
+                        p.sendOverlayMessage(Component.translatable("voxelshift.msg.trade_need_profession"));
+                        return 0;
+                    }
+                    return 1;
+                }))
                 .then(Commands.literal("unmorph").executes(ctx -> {
                     MorphManager.morphIntoHuman(ctx.getSource().getPlayerOrException());
                     return 1;

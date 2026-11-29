@@ -29,6 +29,16 @@ public abstract class LivingEntityRendererMixin {
     @Shadow
     public abstract Identifier getTextureLocation(LivingEntityRenderState state);
 
+    @Shadow
+    public abstract net.minecraft.client.model.EntityModel<?> getModel();
+
+    @Inject(method = "getModelTint", at = @At("HEAD"), cancellable = true)
+    private void voxelshift$redHurtTintOnDisguisedMob(LivingEntityRenderState state, CallbackInfoReturnable<Integer> cir) {
+        if (EntityDisguiseRenderHandler.isSubmittingDisguisedHurt() && state != null && state.hasRedOverlay) {
+            cir.setReturnValue(0xFFFF6666);
+        }
+    }
+
     @Inject(
             method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V",
             at = @At("TAIL")
@@ -65,7 +75,7 @@ public abstract class LivingEntityRendererMixin {
                 } catch (Throwable ignored) {
                 }
                 Identifier wrapped = SkinImprintTextureBuilder.getOrBuildWrappedTexture(
-                        rawSkin, mobBaseTex, state.entityType);
+                        rawSkin, mobBaseTex, state.entityType, this.getModel());
                 Identifier useTex = wrapped != null ? wrapped : rawSkin;
                 if (glowing && !bodyVisible && !translucent) {
                     cir.setReturnValue(RenderTypes.outline(useTex));

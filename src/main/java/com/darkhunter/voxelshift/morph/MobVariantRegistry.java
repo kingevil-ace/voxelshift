@@ -55,7 +55,58 @@ import java.util.Optional;
 
 public final class MobVariantRegistry {
 
+    public static final int BABY_FLAG = 0x40000000;
     public static final int TROPICAL_CUSTOM_OFFSET = 100;
+
+    public static boolean isBabyVariant(int variantIndex) {
+        return (variantIndex & BABY_FLAG) != 0;
+    }
+
+    public static int baseVariantIndex(int variantIndex) {
+        return variantIndex & ~BABY_FLAG;
+    }
+
+    public static int withBabyFlag(int variantIndex, boolean baby) {
+        int base = baseVariantIndex(variantIndex);
+        return baby ? (base | BABY_FLAG) : base;
+    }
+
+    public static boolean canBeBaby(EntityType<?> type) {
+        if (type == null) return false;
+        return type == EntityTypes.VILLAGER || type == EntityTypes.ZOMBIE_VILLAGER
+                || type == EntityTypes.ZOMBIE || type == EntityTypes.HUSK || type == EntityTypes.DROWNED
+                || type == EntityTypes.ZOMBIFIED_PIGLIN || type == EntityTypes.PIGLIN
+                || type == EntityTypes.HOGLIN || type == EntityTypes.ZOGLIN
+                || type == EntityTypes.PIG || type == EntityTypes.COW || type == EntityTypes.MOOSHROOM
+                || type == EntityTypes.SHEEP || type == EntityTypes.CHICKEN
+                || type == EntityTypes.WOLF || type == EntityTypes.CAT || type == EntityTypes.OCELOT
+                || type == EntityTypes.FOX || type == EntityTypes.HORSE || type == EntityTypes.DONKEY
+                || type == EntityTypes.MULE || type == EntityTypes.SKELETON_HORSE || type == EntityTypes.ZOMBIE_HORSE
+                || type == EntityTypes.LLAMA || type == EntityTypes.TRADER_LLAMA
+                || type == EntityTypes.CAMEL || type == EntityTypes.CAMEL_HUSK
+                || type == EntityTypes.RABBIT || type == EntityTypes.TURTLE || type == EntityTypes.POLAR_BEAR
+                || type == EntityTypes.PANDA || type == EntityTypes.BEE || type == EntityTypes.GOAT
+                || type == EntityTypes.AXOLOTL || type == EntityTypes.STRIDER || type == EntityTypes.SNIFFER
+                || type == EntityTypes.ARMADILLO || type == EntityTypes.DOLPHIN
+                || type == EntityTypes.SQUID || type == EntityTypes.GLOW_SQUID
+                || type == EntityTypes.HAPPY_GHAST || type == EntityTypes.NAUTILUS || type == EntityTypes.ZOMBIE_NAUTILUS;
+    }
+
+    public static boolean hasSpeciesVariants(EntityType<?> type) {
+        if (type == null) return false;
+        return type == EntityTypes.VILLAGER || type == EntityTypes.ZOMBIE_VILLAGER
+                || type == EntityTypes.TROPICAL_FISH || type == EntityTypes.SALMON
+                || type == EntityTypes.HORSE
+                || type == EntityTypes.CAT || type == EntityTypes.WOLF || type == EntityTypes.FROG
+                || type == EntityTypes.PIG || type == EntityTypes.COW || type == EntityTypes.CHICKEN
+                || type == EntityTypes.LLAMA || type == EntityTypes.TRADER_LLAMA
+                || type == EntityTypes.PANDA || type == EntityTypes.SHULKER
+                || type == EntityTypes.SHEEP || type == EntityTypes.FOX || type == EntityTypes.AXOLOTL
+                || type == EntityTypes.PARROT || type == EntityTypes.RABBIT || type == EntityTypes.MOOSHROOM
+                || type == EntityTypes.PUFFERFISH || type == EntityTypes.COPPER_GOLEM
+                || type == EntityTypes.SLIME || type == EntityTypes.MAGMA_CUBE || type == EntityTypes.SULFUR_CUBE
+                || type == EntityTypes.CREEPER || type == EntityTypes.SNOW_GOLEM || type == EntityTypes.GOAT;
+    }
 
     @SuppressWarnings("unchecked")
     public static final ResourceKey<VillagerProfession>[] VILLAGER_PROFESSIONS = new ResourceKey[]{
@@ -104,19 +155,7 @@ public final class MobVariantRegistry {
     private static final String[] MARKING_NAMES = {"Plain", "White Socks", "White Field", "White Dots", "Black Dots"};
 
     public static boolean hasVariants(EntityType<?> type) {
-        if (type == null) return false;
-        return type == EntityTypes.VILLAGER || type == EntityTypes.ZOMBIE_VILLAGER
-                || type == EntityTypes.TROPICAL_FISH || type == EntityTypes.SALMON
-                || type == EntityTypes.HORSE
-                || type == EntityTypes.CAT || type == EntityTypes.WOLF || type == EntityTypes.FROG
-                || type == EntityTypes.PIG || type == EntityTypes.COW || type == EntityTypes.CHICKEN
-                || type == EntityTypes.LLAMA || type == EntityTypes.TRADER_LLAMA
-                || type == EntityTypes.PANDA || type == EntityTypes.SHULKER
-                || type == EntityTypes.SHEEP || type == EntityTypes.FOX || type == EntityTypes.AXOLOTL
-                || type == EntityTypes.PARROT || type == EntityTypes.RABBIT || type == EntityTypes.MOOSHROOM
-                || type == EntityTypes.PUFFERFISH || type == EntityTypes.COPPER_GOLEM
-                || type == EntityTypes.SLIME || type == EntityTypes.MAGMA_CUBE || type == EntityTypes.SULFUR_CUBE
-                || type == EntityTypes.CREEPER || type == EntityTypes.SNOW_GOLEM || type == EntityTypes.GOAT;
+        return hasSpeciesVariants(type) || canBeBaby(type);
     }
 
     public static int defaultVariantFor(EntityType<?> type) {
@@ -155,17 +194,33 @@ public final class MobVariantRegistry {
         return 0;
     }
 
+    public static MorphData toggleBaby(MorphData data) {
+        if (data == null || !data.isMob()) return data;
+        EntityType<?> type = data.resolveEntityType();
+        if (!canBeBaby(type)) return data;
+        return data.withVariant(withBabyFlag(data.variantIndex(), !isBabyVariant(data.variantIndex())));
+    }
+
     public static MorphData stepVariant(MorphData data, Level level, int step) {
         if (data == null || !data.isMob()) return data;
         EntityType<?> type = data.resolveEntityType();
         if (type == null || !hasVariants(type)) return data;
+        if (step == 99) {
+            return toggleBaby(data);
+        }
         int dir = step < 0 ? -1 : 1;
+        boolean baby = isBabyVariant(data.variantIndex()) && canBeBaby(type);
+
+        if (!hasSpeciesVariants(type) && canBeBaby(type)) {
+            return data.withVariant(withBabyFlag(data.variantIndex(), !baby));
+        }
 
         if (type == EntityTypes.CREEPER || type == EntityTypes.SNOW_GOLEM) {
             return data.withSpecialToggle(!data.specialToggle());
         }
         if (type == EntityTypes.SLIME || type == EntityTypes.MAGMA_CUBE || type == EntityTypes.SULFUR_CUBE) {
-            int curSz = data.variantIndex() == 0 ? 2 : data.variantIndex();
+            int curSz = baseVariantIndex(data.variantIndex());
+            if (curSz == 0) curSz = 2;
             int nextSz;
             if (dir > 0) {
                 nextSz = curSz == 1 ? 2 : (curSz == 2 ? 4 : 1);
@@ -175,21 +230,33 @@ public final class MobVariantRegistry {
             return data.withVariant(nextSz);
         }
         if (type == EntityTypes.PUFFERFISH) {
-            int nextPuff = Math.floorMod(data.variantIndex() + dir, 3);
+            int nextPuff = Math.floorMod(baseVariantIndex(data.variantIndex()) + dir, 3);
             return data.withVariantAndToggle(nextPuff, nextPuff > 0);
         }
         int count = getVariantCount(type, level);
-        if (count <= 1) return data;
-        int baseIdx = data.variantIndex();
+        if (count <= 1) {
+            return canBeBaby(type) ? data.withVariant(withBabyFlag(data.variantIndex(), !baby)) : data;
+        }
+        int baseIdx = baseVariantIndex(data.variantIndex());
         if (type == EntityTypes.TROPICAL_FISH && baseIdx >= TROPICAL_CUSTOM_OFFSET) {
             baseIdx = dir > 0 ? -1 : 0;
         }
         int nextIdx = Math.floorMod(baseIdx + dir, count);
-        return data.withVariant(nextIdx);
+        return data.withVariant(withBabyFlag(nextIdx, baby));
     }
 
-    public static String describeVariant(EntityType<?> type, int variantIndex, boolean specialToggle, Level level) {
+    public static String describeVariant(EntityType<?> type, int rawVariantIndex, boolean specialToggle, Level level) {
         if (type == null) return "";
+        boolean baby = isBabyVariant(rawVariantIndex) && canBeBaby(type);
+        int variantIndex = baseVariantIndex(rawVariantIndex);
+        if (!hasSpeciesVariants(type) && canBeBaby(type)) {
+            return baby ? "Baby" : "Adult";
+        }
+        String baseDesc = describeSpeciesVariant(type, variantIndex, specialToggle, level);
+        return baby ? ("Baby " + baseDesc) : baseDesc;
+    }
+
+    private static String describeSpeciesVariant(EntityType<?> type, int variantIndex, boolean specialToggle, Level level) {
         if (type == EntityTypes.CREEPER) return specialToggle ? "Charged ⚡" : "Normal";
         if (type == EntityTypes.SNOW_GOLEM) return specialToggle ? "Sheared" : "Pumpkin";
         if (type == EntityTypes.SLIME || type == EntityTypes.MAGMA_CUBE || type == EntityTypes.SULFUR_CUBE) {
@@ -262,6 +329,11 @@ public final class MobVariantRegistry {
 
     public static int extractVariantIndex(LivingEntity entity) {
         if (entity == null) return 0;
+        int base = extractBaseVariantIndex(entity);
+        return (entity.isBaby() && canBeBaby(entity.getType())) ? withBabyFlag(base, true) : base;
+    }
+
+    private static int extractBaseVariantIndex(LivingEntity entity) {
         Level level = entity.level();
         if (entity instanceof VillagerDataHolder vdh) {
             VillagerData vd = vdh.getVillagerData();
@@ -354,7 +426,8 @@ public final class MobVariantRegistry {
         return defaultVariantFor(entity.getType());
     }
 
-    public static VillagerData resolveVillagerData(int variantIndex, Level level) {
+    public static VillagerData resolveVillagerData(int rawVariantIndex, Level level) {
+        int variantIndex = baseVariantIndex(rawVariantIndex);
         if (level == null) return Villager.createDefaultVillagerData();
         try {
             List<ResourceKey<VillagerProfession>> allProfs = listVillagerProfessions(level);
@@ -369,6 +442,13 @@ public final class MobVariantRegistry {
         } catch (Throwable ignored) {
             return Villager.createDefaultVillagerData();
         }
+    }
+
+    public static ResourceKey<VillagerProfession> resolveVillagerProfessionKey(int rawVariantIndex, Level level) {
+        int variantIndex = baseVariantIndex(rawVariantIndex);
+        List<ResourceKey<VillagerProfession>> allProfs = listVillagerProfessions(level);
+        if (allProfs.isEmpty()) return VillagerProfession.NONE;
+        return allProfs.get(Math.floorMod(variantIndex, allProfs.size()));
     }
 
     private static List<ResourceKey<VillagerProfession>> listVillagerProfessions(Level level) {
@@ -441,7 +521,8 @@ public final class MobVariantRegistry {
         return 0;
     }
 
-    public static TropicalFish.Variant resolveTropicalFishVariant(int variantIndex) {
+    public static TropicalFish.Variant resolveTropicalFishVariant(int rawVariantIndex) {
+        int variantIndex = baseVariantIndex(rawVariantIndex);
         if (variantIndex >= TROPICAL_CUSTOM_OFFSET) {
             int packed = variantIndex - TROPICAL_CUSTOM_OFFSET;
             TropicalFish.Pattern[] pats = TropicalFish.Pattern.values();
@@ -456,23 +537,27 @@ public final class MobVariantRegistry {
         return TropicalFish.DEFAULT_VARIANT;
     }
 
-    public static Variant resolveHorseColor(int variantIndex) {
+    public static Variant resolveHorseColor(int rawVariantIndex) {
+        int variantIndex = baseVariantIndex(rawVariantIndex);
         Variant[] vals = Variant.values();
         return vals[Math.floorMod(variantIndex, vals.length)];
     }
 
-    public static Markings resolveHorseMarkings(int variantIndex) {
+    public static Markings resolveHorseMarkings(int rawVariantIndex) {
+        int variantIndex = baseVariantIndex(rawVariantIndex);
         Markings[] marks = Markings.values();
         int idx = Math.floorMod(variantIndex / Variant.values().length, marks.length);
         return marks[idx];
     }
 
-    public static DyeColor resolveShulkerColor(int variantIndex) {
+    public static DyeColor resolveShulkerColor(int rawVariantIndex) {
+        int variantIndex = baseVariantIndex(rawVariantIndex);
         int idx = Math.floorMod(variantIndex, DyeColor.values().length + 1);
         return idx == 0 ? null : DyeColor.byId(idx - 1);
     }
 
-    public static <T> T resolveRegistryVariant(Level level, ResourceKey<Registry<T>> key, int variantIndex) {
+    public static <T> T resolveRegistryVariant(Level level, ResourceKey<Registry<T>> key, int rawVariantIndex) {
+        int variantIndex = baseVariantIndex(rawVariantIndex);
         List<Holder.Reference<T>> list = listSortedHolders(level, key);
         if (list.isEmpty()) return null;
         return list.get(Math.floorMod(variantIndex, list.size())).value();

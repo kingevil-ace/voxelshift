@@ -1,8 +1,11 @@
 package com.darkhunter.voxelshift.client.render;
 
 import com.darkhunter.voxelshift.VoxelShiftMod;
+import com.darkhunter.voxelshift.client.mixin.ModelPartAccessor;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -10,8 +13,11 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
+import org.joml.Vector3fc;
 
 import java.io.InputStream;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,6 +27,10 @@ public final class SkinImprintTextureBuilder {
     private static final Map<String, Identifier> WRAPPED_CACHE = new ConcurrentHashMap<>();
     private static final Map<Identifier, DynamicTexture> REGISTERED_TEXTURES = new ConcurrentHashMap<>();
     private static final AtomicInteger TEX_SEQ = new AtomicInteger(1);
+
+    private enum RegionKind {
+        SKIP, HEAD, HAIR, TORSO, ARM, LEG
+    }
 
     private SkinImprintTextureBuilder() {}
 
@@ -52,6 +62,15 @@ public final class SkinImprintTextureBuilder {
             Identifier mobBaseTex,
             EntityType<?> mobType
     ) {
+        return getOrBuildWrappedTexture(playerSkinTex, mobBaseTex, mobType, null);
+    }
+
+    public static Identifier getOrBuildWrappedTexture(
+            Identifier playerSkinTex,
+            Identifier mobBaseTex,
+            EntityType<?> mobType,
+            EntityModel<?> model
+    ) {
         if (playerSkinTex == null) return null;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) return playerSkinTex;
@@ -59,13 +78,13 @@ public final class SkinImprintTextureBuilder {
         String mobKey = mobBaseTex != null
                 ? mobBaseTex.toString()
                 : (mobType != null ? BuiltInRegistries.ENTITY_TYPE.getKey(mobType).toString() : "generic");
-        String cacheKey = playerSkinTex + "|" + mobKey;
+        String modelTag = model != null ? model.getClass().getSimpleName() : "nomodel";
+        String cacheKey = playerSkinTex + "|" + mobKey + "|" + modelTag;
         Identifier cached = WRAPPED_CACHE.get(cacheKey);
         if (cached != null) return cached;
 
         SkinVoxelSampler.LoadedImage skinLoaded = SkinVoxelSampler.loadSkinImage(playerSkinTex);
         if (skinLoaded.image() == null) {
-
             return playerSkinTex;
         }
 
@@ -74,7 +93,7 @@ public final class SkinImprintTextureBuilder {
             if (mobBaseTex != null) {
                 mobImg = loadResourceImage(mc, mobBaseTex);
             }
-            NativeImage wrapped = buildWrappedImage(skinLoaded.image(), mobImg, mobType);
+            NativeImage wrapped = buildWrappedImage(skinLoaded.image(), mobImg, mobType, model);
             Identifier dynId = VoxelShiftMod.id("skin_imprint/" + TEX_SEQ.getAndIncrement());
             DynamicTexture dynTex = new DynamicTexture(() -> "voxelshift_skin_imprint_" + dynId.getPath(), wrapped);
             mc.getTextureManager().register(dynId, dynTex);
@@ -99,7 +118,7 @@ public final class SkinImprintTextureBuilder {
     }
 
     public static int[] inspectWrappedCoverage(Identifier playerSkinTex, Identifier mobBaseTex, EntityType<?> mobType) {
-        Identifier id = getOrBuildWrappedTexture(playerSkinTex, mobBaseTex, mobType);
+        Identifier id = getOrBuildWrappedTexture(playerSkinTex, mobBaseTex, mobType, null);
         DynamicTexture dyn = id != null ? REGISTERED_TEXTURES.get(id) : null;
         if (dyn == null || dyn.getPixels() == null) {
             return new int[]{0, 0, 0, 0, -1};
@@ -124,20 +143,29 @@ public final class SkinImprintTextureBuilder {
         return new int[]{w, h, total, opaque, emptyGaps};
     }
 
-    private static NativeImage buildWrappedImage(NativeImage skinImg, NativeImage mobImg, EntityType<?> mobType) {
+    private static NativeImage buildWrappedImage(
+            NativeImage skinImg,
+            NativeImage mobImg,
+            EntityType<?> mobType,
+            EntityModel<?> model
+    ) {
         int outW = mobImg != null ? Mth.clamp(mobImg.getWidth(), 16, 512) : 64;
         int outH = mobImg != null ? Mth.clamp(mobImg.getHeight(), 16, 512) : 64;
 
         int fallbackRgb = findDominantOpaqueRgb(skinImg);
-        int[][] face  = extractSwatch(skinImg, 8, 8, 40, 8, 8, 8, fallbackRgb);
-        int[][] hair  = extractSwatch(skinImg, 8, 0, 40, 0, 8, 8, fallbackRgb);
-        int[][] chest = extractSwatch(skinImg, 20, 20, 20, 36, 8, 12, fallbackRgb);
-        int[][] back  = extractSwatch(skinImg, 32, 20, 32, 36, 8, 12, fallbackRgb);
-        int[][] arm   = extractSwatch(skinImg, 44, 20, 44, 36, 4, 12, fallbackRgb);
-        int[][] leg   = extractSwatch(skinImg, 4, 20, 4, 36, 4, 12, fallbackRgb);
+        int[][] faceFront  = extractSwatch(skinImg, 8, 8, 40, 8, 8, 8, fallbackRgb);
+        int[][] headTop    = extractSwatch(skinImg, 8, 0, 40, 0, 8, 8, fallbackRgb);
+        int[][] headBottom = extractSwatch(skinImg, 16, 0, 48, 0, 8, 8, fallbackRgb);
+        int[][] headBack   = extractSwatch(skinImg, 24, 8, 56, 8, 8, 8, fallbackRgb);
+        int[][] headRight  = extractSwatch(skinImg, 0, 8, 32, 8, 8, 8, fallbackRgb);
+        int[][] headLeft   = extractSwatch(skinImg, 16, 8, 48, 8, 8, 8, fallbackRgb);
+        int[][] torsoFront = extractSwatch(skinImg, 20, 20, 20, 36, 8, 12, fallbackRgb);
+        int[][] torsoBack  = extractSwatch(skinImg, 32, 20, 32, 36, 8, 12, fallbackRgb);
+        int[][] armSwatch  = extractSwatch(skinImg, 44, 20, 44, 36, 4, 12, fallbackRgb);
+        int[][] legSwatch  = extractSwatch(skinImg, 4, 20, 4, 36, 4, 12, fallbackRgb);
 
-        if (isMostlyUniformFallback(hair, fallbackRgb)) {
-            hair = extractSwatch(skinImg, 24, 8, 56, 8, 8, 8, fallbackRgb);
+        if (isMostlyUniformFallback(headTop, fallbackRgb)) {
+            headTop = headBack;
         }
 
         NativeImage out = new NativeImage(outW, outH, false);
@@ -156,8 +184,8 @@ public final class SkinImprintTextureBuilder {
                         finalArgb = 0xFF000000 | (base & 0x00FFFFFF);
                     } else {
                         int fill = (y < 16)
-                                ? sampleMirrored(hair, x, y)
-                                : (y < 48 ? sampleMirrored(chest, x, y) : sampleMirrored(leg, x, y));
+                                ? sampleScaled(headTop, x, y, 64, 16)
+                                : (y < 48 ? sampleScaled(torsoFront, x, y - 16, 64, 32) : sampleScaled(legSwatch, x, y - 48, 64, 16));
                         finalArgb = 0xFF000000 | (fill & 0x00FFFFFF);
                     }
                     out.setPixel(x, y, finalArgb);
@@ -166,34 +194,50 @@ public final class SkinImprintTextureBuilder {
             return out;
         }
 
+        int[][] rgbCanvas = new int[outH][outW];
+        boolean[][] isFaceMask = new boolean[outH][outW];
+
+        int bodyTone = averageSwatchRgb(torsoFront, fallbackRgb);
+        int hairTone = averageSwatchRgb(headTop, fallbackRgb);
+        for (int y = 0; y < outH; y++) {
+            float v = (y + 0.5F) / outH;
+            for (int x = 0; x < outW; x++) {
+                rgbCanvas[y][x] = (v < 0.28F) ? hairTone : bodyTone;
+            }
+        }
+
+        boolean paintedFromModel = false;
+        if (model != null) {
+            try {
+                ModelPart root = model.root();
+                if (root != null) {
+                    paintedFromModel = paintModelPartRecursive(
+                            "root", root, RegionKind.TORSO, mobType,
+                            outW, outH, rgbCanvas, isFaceMask,
+                            faceFront, headTop, headBottom, headBack, headRight, headLeft,
+                            torsoFront, torsoBack, armSwatch, legSwatch
+                    );
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        if (!paintedFromModel) {
+            int fx0 = Math.round(outW * 0.125F);
+            int fy0 = Math.round(outH * 0.125F);
+            int fx1 = Math.max(fx0 + 4, Math.round(outW * 0.25F));
+            int fy1 = Math.max(fy0 + 4, Math.round(outH * 0.25F));
+            blitScaledSwatch(rgbCanvas, isFaceMask, outW, outH, fx0, fy0, fx1, fy1, faceFront, true);
+            blitScaledSwatch(rgbCanvas, null, outW, outH, 0, Math.round(outH * 0.30F), outW, Math.round(outH * 0.72F), torsoFront, false);
+            blitScaledSwatch(rgbCanvas, null, outW, outH, 0, Math.round(outH * 0.72F), outW, outH, legSwatch, false);
+        }
+
         float avgMobLum = computeAverageMobLuminance(mobImg);
         boolean allowCutout = mobImg != null && usesAlphaCutout(mobType);
 
-        int tileStep = Math.max(1, Math.min(outW, outH) / 64);
-
         for (int y = 0; y < outH; y++) {
-            float v = (y + 0.5F) / outH;
-            int ty = y / tileStep;
             for (int x = 0; x < outW; x++) {
-                float u = (x + 0.5F) / outW;
-                int tx = x / tileStep;
-
-                int skinRgb;
-                if (v < 0.34F && u < 0.54F) {
-
-                    if (u >= 0.08F && u < 0.34F && v >= 0.10F && v < 0.30F) {
-                        skinRgb = sampleMirrored(face, tx, ty);
-                    } else {
-                        skinRgb = sampleMirrored(hair, tx, ty);
-                    }
-                } else if (u >= 0.68F || v >= 0.78F) {
-
-                    skinRgb = (v < 0.54F) ? sampleMirrored(arm, tx, ty) : sampleMirrored(leg, tx, ty);
-                } else {
-
-                    skinRgb = (u < 0.50F) ? sampleMirrored(chest, tx, ty) : sampleMirrored(back, tx, ty);
-                }
-
+                int skinRgb = rgbCanvas[y][x];
                 int outAlpha = 0xFF;
                 if (mobImg != null) {
                     int mp = mobImg.getPixel(x, y);
@@ -202,23 +246,215 @@ public final class SkinImprintTextureBuilder {
                         if (allowCutout) {
                             outAlpha = 0x00;
                         }
-
                     } else {
-
                         int mr = (mp >>> 16) & 0xFF;
                         int mg = (mp >>> 8) & 0xFF;
                         int mb = mp & 0xFF;
                         float mobLum = 0.299F * mr + 0.587F * mg + 0.114F * mb;
-                        float rel = Mth.clamp(mobLum / Math.max(24.0F, avgMobLum), 0.70F, 1.30F);
-                        float shade = Mth.lerp(0.34F, 1.0F, rel);
+                        float rel = Mth.clamp(mobLum / Math.max(24.0F, avgMobLum), 0.75F, 1.25F);
+                        float blend = isFaceMask[y][x] ? 0.12F : 0.26F;
+                        float shade = Mth.lerp(blend, 1.0F, rel);
                         skinRgb = scaleRgb(skinRgb, shade);
                     }
                 }
-
                 out.setPixel(x, y, (outAlpha << 24) | (skinRgb & 0x00FFFFFF));
             }
         }
         return out;
+    }
+
+    private static boolean paintModelPartRecursive(
+            String partName,
+            ModelPart part,
+            RegionKind inherited,
+            EntityType<?> mobType,
+            int outW,
+            int outH,
+            int[][] rgbCanvas,
+            boolean[][] isFaceMask,
+            int[][] faceFront,
+            int[][] headTop,
+            int[][] headBottom,
+            int[][] headBack,
+            int[][] headRight,
+            int[][] headLeft,
+            int[][] torsoFront,
+            int[][] torsoBack,
+            int[][] armSwatch,
+            int[][] legSwatch
+    ) {
+        if (part == null) return false;
+        RegionKind kind = classifyPart(partName, inherited, mobType);
+        boolean paintedAny = false;
+
+        ModelPartAccessor acc = (ModelPartAccessor) (Object) part;
+        if (kind != RegionKind.SKIP) {
+            List<ModelPart.Cube> cubes = acc.voxelshift$getCubes();
+            if (cubes != null) {
+                for (ModelPart.Cube cube : cubes) {
+                    if (cube == null || cube.polygons == null) continue;
+                    for (ModelPart.Polygon poly : cube.polygons) {
+                        if (poly == null || poly.vertices() == null || poly.vertices().length < 3) continue;
+                        ModelPart.Vertex[] verts = poly.vertices();
+                        float minU = Float.MAX_VALUE, maxU = -Float.MAX_VALUE;
+                        float minV = Float.MAX_VALUE, maxV = -Float.MAX_VALUE;
+                        for (ModelPart.Vertex v : verts) {
+                            if (v.u() < minU) minU = v.u();
+                            if (v.u() > maxU) maxU = v.u();
+                            if (v.v() < minV) minV = v.v();
+                            if (v.v() > maxV) maxV = v.v();
+                        }
+                        int px0 = Mth.clamp((int) Math.floor(minU * outW), 0, outW);
+                        int px1 = Mth.clamp((int) Math.ceil(maxU * outW), 0, outW);
+                        int py0 = Mth.clamp((int) Math.floor(minV * outH), 0, outH);
+                        int py1 = Mth.clamp((int) Math.ceil(maxV * outH), 0, outH);
+                        if (px1 <= px0 || py1 <= py0) continue;
+
+                        Vector3fc n = poly.normal();
+                        float nx = n != null ? n.x() : 0.0F;
+                        float ny = n != null ? n.y() : 0.0F;
+                        float nz = n != null ? n.z() : -1.0F;
+
+                        int[][] swatch;
+                        boolean markFace = false;
+                        if (kind == RegionKind.HEAD) {
+                            if (nz < -0.5F) {
+                                swatch = faceFront;
+                                markFace = true;
+                            } else if (nz > 0.5F) {
+                                swatch = headBack;
+                            } else if (ny < -0.5F) {
+                                swatch = headTop;
+                            } else if (ny > 0.5F) {
+                                swatch = headBottom;
+                            } else if (nx < -0.5F) {
+                                swatch = headRight;
+                            } else {
+                                swatch = headLeft;
+                            }
+                        } else if (kind == RegionKind.HAIR) {
+                            swatch = (nz > 0.5F) ? headBack : headTop;
+                        } else if (kind == RegionKind.ARM) {
+                            swatch = armSwatch;
+                        } else if (kind == RegionKind.LEG) {
+                            swatch = legSwatch;
+                        } else {
+                            swatch = (nz > 0.5F) ? torsoBack : torsoFront;
+                        }
+
+                        blitScaledSwatch(rgbCanvas, isFaceMask, outW, outH, px0, py0, px1, py1, swatch, markFace);
+                        paintedAny = true;
+                    }
+                }
+            }
+        }
+
+        Map<String, ModelPart> children = acc.voxelshift$getChildren();
+        if (children != null) {
+            for (Map.Entry<String, ModelPart> entry : children.entrySet()) {
+                if (paintModelPartRecursive(
+                        entry.getKey(), entry.getValue(),
+                        kind == RegionKind.SKIP ? RegionKind.SKIP : kind, mobType,
+                        outW, outH, rgbCanvas, isFaceMask,
+                        faceFront, headTop, headBottom, headBack, headRight, headLeft,
+                        torsoFront, torsoBack, armSwatch, legSwatch)) {
+                    paintedAny = true;
+                }
+            }
+        }
+        return paintedAny;
+    }
+
+    private static RegionKind classifyPart(String rawName, RegionKind inherited, EntityType<?> mobType) {
+        if (rawName == null || rawName.isEmpty() || "root".equals(rawName)) return inherited;
+        String k = rawName.toLowerCase(Locale.ROOT);
+        if (k.contains("hat_rim") || k.contains("brim")) {
+            return RegionKind.SKIP;
+        }
+        if ((mobType == EntityTypes.VILLAGER || mobType == EntityTypes.ZOMBIE_VILLAGER
+                || mobType == EntityTypes.WANDERING_TRADER || mobType == EntityTypes.WITCH)
+                && (k.equals("hat") || k.equals("headwear"))) {
+            return RegionKind.SKIP;
+        }
+        if (k.contains("saddle") || k.contains("bridle") || k.contains("rein") || k.contains("harness")) {
+            return RegionKind.SKIP;
+        }
+        if (k.contains("mane") || k.contains("ear") || k.contains("horn") || k.contains("crest")
+                || k.contains("hair") || k.contains("comb") || k.contains("antler") || k.contains("tendril")) {
+            return RegionKind.HAIR;
+        }
+        if (k.equals("head") || k.contains("head") || k.contains("skull") || k.contains("face")
+                || k.contains("snout") || k.contains("muzzle") || k.contains("nose") || k.contains("jaw")
+                || k.contains("beak") || k.contains("mouth") || k.contains("bill")) {
+            return RegionKind.HEAD;
+        }
+        if (k.contains("arm") || k.contains("wing") || k.contains("fin") || k.contains("flipper")
+                || k.contains("hand") || k.contains("sleeve")) {
+            return RegionKind.ARM;
+        }
+        if (k.contains("leg") || k.contains("foot") || k.contains("hoof") || k.contains("thigh")
+                || k.contains("calf") || k.contains("paw") || k.contains("tail") || k.contains("tentacle")) {
+            return RegionKind.LEG;
+        }
+        if (k.contains("body") || k.contains("torso") || k.contains("chest") || k.contains("neck")
+                || k.contains("abdomen") || k.contains("shell") || k.contains("ribcage") || k.contains("jacket")) {
+            return RegionKind.TORSO;
+        }
+        return inherited;
+    }
+
+    private static void blitScaledSwatch(
+            int[][] rgbCanvas,
+            boolean[][] isFaceMask,
+            int outW,
+            int outH,
+            int x0,
+            int y0,
+            int x1,
+            int y1,
+            int[][] swatch,
+            boolean markFace
+    ) {
+        int dw = x1 - x0;
+        int dh = y1 - y0;
+        if (dw <= 0 || dh <= 0) return;
+        int sh = swatch.length;
+        int sw = swatch[0].length;
+        for (int y = y0; y < y1; y++) {
+            if (y < 0 || y >= outH) continue;
+            int sy = Mth.clamp(((y - y0) * sh) / dh, 0, sh - 1);
+            for (int x = x0; x < x1; x++) {
+                if (x < 0 || x >= outW) continue;
+                int sx = Mth.clamp(((x - x0) * sw) / dw, 0, sw - 1);
+                if (!markFace && isFaceMask != null && isFaceMask[y][x]) continue;
+                rgbCanvas[y][x] = swatch[sy][sx];
+                if (markFace && isFaceMask != null) {
+                    isFaceMask[y][x] = true;
+                }
+            }
+        }
+    }
+
+    private static int sampleScaled(int[][] tile, int x, int y, int dstW, int dstH) {
+        int sh = tile.length;
+        int sw = tile[0].length;
+        int sx = Mth.clamp((x * sw) / Math.max(1, dstW), 0, sw - 1);
+        int sy = Mth.clamp((y * sh) / Math.max(1, dstH), 0, sh - 1);
+        return tile[sy][sx];
+    }
+
+    private static int averageSwatchRgb(int[][] tile, int fallback) {
+        long r = 0, g = 0, b = 0, c = 0;
+        for (int[] row : tile) {
+            for (int p : row) {
+                r += (p >>> 16) & 0xFF;
+                g += (p >>> 8) & 0xFF;
+                b += p & 0xFF;
+                c++;
+            }
+        }
+        if (c == 0) return fallback;
+        return ((int) (r / c) << 16) | ((int) (g / c) << 8) | (int) (b / c);
     }
 
     private static int sampleCompositeHumanoidPixel(NativeImage skinImg, int u, int v, int sx, int sy) {
@@ -281,21 +517,6 @@ public final class SkinImprintTextureBuilder {
             }
         }
         return grid;
-    }
-
-    private static int sampleMirrored(int[][] tile, int x, int y) {
-        int h = tile.length;
-        int w = tile[0].length;
-        int mx = mirrorIndex(x, w);
-        int my = mirrorIndex(y, h);
-        return tile[my][mx];
-    }
-
-    private static int mirrorIndex(int coord, int size) {
-        if (size <= 1) return 0;
-        int period = size * 2;
-        int m = Math.floorMod(coord, period);
-        return m < size ? m : (period - 1 - m);
     }
 
     private static int findDominantOpaqueRgb(NativeImage img) {
@@ -373,6 +594,14 @@ public final class SkinImprintTextureBuilder {
 
     private static boolean usesAlphaCutout(EntityType<?> type) {
         return type == EntityTypes.ENDER_DRAGON
+                || type == EntityTypes.VILLAGER
+                || type == EntityTypes.ZOMBIE_VILLAGER
+                || type == EntityTypes.WANDERING_TRADER
+                || type == EntityTypes.WITCH
+                || type == EntityTypes.EVOKER
+                || type == EntityTypes.VINDICATOR
+                || type == EntityTypes.PILLAGER
+                || type == EntityTypes.ILLUSIONER
                 || type == EntityTypes.BEE
                 || type == EntityTypes.PHANTOM
                 || type == EntityTypes.ALLAY

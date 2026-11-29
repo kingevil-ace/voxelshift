@@ -57,6 +57,9 @@ public abstract class AvatarRendererMixin {
         }
         if (data.hasCustomScale()) {
             state.scale = data.morphScale();
+            float[] smoothWalk = MorphEntityRenderHandler.computeSmoothAvatarWalk(avatar, data, partialTick);
+            state.walkAnimationPos = smoothWalk[0];
+            state.walkAnimationSpeed = smoothWalk[1];
         }
     }
 

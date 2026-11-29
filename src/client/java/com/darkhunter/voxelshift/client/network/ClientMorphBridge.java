@@ -441,7 +441,8 @@ public final class ClientMorphBridge {
                 if (cur.isMob()) {
                     EntityType<?> type = cur.resolveEntityType();
                     if (com.darkhunter.voxelshift.morph.MobVariantRegistry.hasVariants(type)) {
-                        int step = payload.blockStateId() < 0 ? -1 : 1;
+                        int raw = payload.blockStateId();
+                        int step = raw == 99 ? 99 : (raw < 0 ? -1 : 1);
                         next = com.darkhunter.voxelshift.morph.MobVariantRegistry.stepVariant(cur, mc.level, step);
                         String vLabel = com.darkhunter.voxelshift.morph.MobVariantRegistry.describeVariant(
                                 type, next.variantIndex(), next.specialToggle(), mc.level);

@@ -122,6 +122,15 @@ public class VoxelShiftMod implements ModInitializer {
             }
 
             if (!sp.isShiftKeyDown() && entity instanceof ServerPlayer targetPlayer) {
+                if (com.darkhunter.voxelshift.morph.MorphTradingManager.tryHandBarterPiglin(sp, targetPlayer, heldTool)) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (com.darkhunter.voxelshift.morph.MorphTradingManager.tryOpenVillagerTrade(sp, targetPlayer)) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (MorphInteractionManager.tryApplySaddle(sp, targetPlayer, heldTool)) {
+                    return InteractionResult.SUCCESS;
+                }
                 if (MorphInteractionManager.tryMountMorphedPlayer(sp, targetPlayer)) {
                     return InteractionResult.SUCCESS;
                 }
@@ -147,14 +156,26 @@ public class VoxelShiftMod implements ModInitializer {
         });
         UseItemCallback.EVENT.register((player, world, hand) -> {
             if (!world.isClientSide() && player instanceof ServerPlayer sp) {
+                var held = player.getItemInHand(hand);
                 if (hand == InteractionHand.MAIN_HAND && MorphInteractionManager.isCarrying(sp.getUUID())) {
                     MorphInteractionManager.throwCarriedEntity(sp);
                     return InteractionResult.SUCCESS;
                 }
-                if (MorphEssenceManager.tryBottleWithGlassBottle(sp, player.getItemInHand(hand))) {
+                if (MorphInteractionManager.tryBoostMountWithStick(sp, held)) {
                     return InteractionResult.SUCCESS;
                 }
-                if (SpeciesDietManager.tryConsumeSpeciesTreat(sp, player.getItemInHand(hand))) {
+                if (hand == InteractionHand.MAIN_HAND && MorphInteractionManager.tryApplySaddle(sp, sp, held)) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (hand == InteractionHand.MAIN_HAND && sp.isShiftKeyDown()
+                        && (held.isEmpty() || held.is(net.minecraft.world.item.Items.EMERALD))
+                        && com.darkhunter.voxelshift.morph.MorphTradingManager.tryOpenVillagerTrade(sp, sp)) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (MorphEssenceManager.tryBottleWithGlassBottle(sp, held)) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (SpeciesDietManager.tryConsumeSpeciesTreat(sp, held)) {
                     return InteractionResult.SUCCESS;
                 }
             }
@@ -249,6 +270,7 @@ public class VoxelShiftMod implements ModInitializer {
             }
             MorphInteractionManager.dropCarried(handler.player);
             MorphInteractionManager.clearPlayer(handler.player.getUUID());
+            com.darkhunter.voxelshift.morph.MorphTradingManager.clearPlayer(handler.player.getUUID());
             MorphDecoyManager.clearPlayer(handler.player.getUUID(), server);
             MorphChaosManager.clearPlayer(handler.player.getUUID());
             LivingBlockEngine.clearPlayer(handler.player.getUUID());

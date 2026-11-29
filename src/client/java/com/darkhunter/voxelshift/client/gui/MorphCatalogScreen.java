@@ -54,6 +54,7 @@ import java.util.Set;
 public class MorphCatalogScreen extends Screen {
     public enum Tab {
         FAVORITES("voxelshift.ui.tab.favorites", "★"),
+        OWNED("voxelshift.ui.tab.owned", "✓"),
         PRESETS("voxelshift.ui.tab.combos", "◆"),
         BLOCKS("voxelshift.ui.tab.blocks", "■"),
         ALL_MOBS("voxelshift.ui.tab.mobs", "◈"),
@@ -106,7 +107,7 @@ public class MorphCatalogScreen extends Screen {
             "Steve", "Alex", "Ari", "Efe", "Kai", "Makena", "Noor", "Sunny", "Zuri", "Notch", "Herobrine"
     };
     private static final Tab[] RAIL_TABS = {
-            Tab.FAVORITES, Tab.PRESETS, Tab.BLOCKS, Tab.ALL_MOBS, Tab.RIDERS, Tab.PLAYERS
+            Tab.FAVORITES, Tab.OWNED, Tab.PRESETS, Tab.BLOCKS, Tab.ALL_MOBS, Tab.RIDERS, Tab.PLAYERS
     };
     private static final Tab[] MOB_SUBFILTERS = {
             Tab.ALL_MOBS, Tab.HOSTILE, Tab.PASSIVE, Tab.AQUATIC, Tab.NETHER_END, Tab.BOSS
@@ -144,7 +145,9 @@ public class MorphCatalogScreen extends Screen {
     private Rect primaryCtaRect, scaleSliderRect, scaleInputRect, saveComboRect, randomBtnRect, swapBtnRect;
     private Rect toggleVisRect, toggleLocalRect, togglePeerRect, toggleInstRect, toggleModeRect;
     private Rect brushMySkinRect, brushClearRect;
-    private Rect variantPrevRect, variantNextRect;
+    private Rect variantPrevRect, variantNextRect, variantBabyRect;
+    private Rect unownedChipRect;
+    private boolean unownedOnly = false;
 
     private Entry hoveredEntry = null;
     private Entry selectedEntry = null;
@@ -439,15 +442,15 @@ public class MorphCatalogScreen extends Screen {
         centerW = Math.max(120, rightX - centerX - 5);
 
         railTabRects.clear();
-        int ry = panelY + 34;
+        int ry = panelY + 32;
         for (int i = 0; i < RAIL_TABS.length; i++) {
-            railTabRects.add(new Rect(railX + 3, ry, railW - 6, 17));
-            ry += 19;
+            railTabRects.add(new Rect(railX + 3, ry, railW - 6, 15));
+            ry += 17;
         }
-        ry += 6;
-        chimeraBtnRect = new Rect(railX + 3, ry, railW - 6, 17);
-        ry += 19;
-        brushModeBtnRect = new Rect(railX + 3, ry, railW - 6, 17);
+        ry += 5;
+        chimeraBtnRect = new Rect(railX + 3, ry, railW - 6, 16);
+        ry += 18;
+        brushModeBtnRect = new Rect(railX + 3, ry, railW - 6, 16);
 
         int footRailY = panelY + panelH - 23;
         int halfRail = (railW - 8) / 2;
@@ -455,26 +458,31 @@ public class MorphCatalogScreen extends Screen {
         humanBtnRect = new Rect(railX + 5 + halfRail, footRailY, railW - 8 - halfRail, 16);
 
         subFilterRects.clear();
+        unownedChipRect = null;
         boolean showMobChips = isMobCategoryTab(currentTab);
         int chipY = panelY + 31;
         if (showMobChips) {
             int gap = 2;
-            int availW = centerW - 8 - (MOB_SUBFILTERS.length - 1) * gap;
-            int[] rawW = new int[MOB_SUBFILTERS.length];
+            String unownedLbl = I18n.get("voxelshift.ui.chip.unowned");
+            int totalChips = MOB_SUBFILTERS.length + 1;
+            int availW = centerW - 8 - (totalChips - 1) * gap;
+            int[] rawW = new int[totalChips];
             int totalRaw = 0;
             for (int i = 0; i < MOB_SUBFILTERS.length; i++) {
-                rawW[i] = this.font != null ? this.font.width(chipLabel(MOB_SUBFILTERS[i])) : 24;
+                rawW[i] = this.font != null ? this.font.width(chipLabel(MOB_SUBFILTERS[i])) : 22;
                 totalRaw += rawW[i];
             }
-            int extraEach = Math.max(2, (availW - totalRaw) / MOB_SUBFILTERS.length);
+            rawW[MOB_SUBFILTERS.length] = this.font != null ? this.font.width(unownedLbl) : 32;
+            totalRaw += rawW[MOB_SUBFILTERS.length];
+            int extraEach = Math.max(1, (availW - totalRaw) / totalChips);
             int cx = centerX + 4;
             for (int i = 0; i < MOB_SUBFILTERS.length; i++) {
-                int cw = (i == MOB_SUBFILTERS.length - 1)
-                        ? Math.max(20, (centerX + centerW - 4) - cx)
-                        : (rawW[i] + extraEach);
+                int cw = Math.max(18, rawW[i] + extraEach);
                 subFilterRects.add(new Rect(cx, chipY, cw, 14));
                 cx += cw + gap;
             }
+            int uw = Math.max(24, (centerX + centerW - 4) - cx);
+            unownedChipRect = new Rect(cx, chipY, uw, 14);
         }
         if (disguiseBrushPickerMode) {
             int bw = (centerW - 12) / 2;
@@ -584,7 +592,20 @@ public class MorphCatalogScreen extends Screen {
         String query = rawQuery.toLowerCase(Locale.ROOT);
         VoxelShiftConfig cfg = VoxelShiftConfig.get();
 
-        if (currentTab == Tab.PRESETS) {
+        if (currentTab == Tab.OWNED) {
+            for (Entry e : CACHED_MOBS) {
+                if (cfg.unlockedMorphs.contains(e.favKey) && (query.isEmpty() || e.searchKey.contains(query))) {
+                    filtered.add(e);
+                }
+            }
+            for (Entry e : CACHED_PACKS) {
+                boolean ownedPack = cfg.unlockedMorphs.contains(e.favKey)
+                        || (e.pack != null && cfg.unlockedMorphs.contains("mob:" + BuiltInRegistries.ENTITY_TYPE.getKey(e.pack.baseEntity())));
+                if (ownedPack && (query.isEmpty() || e.searchKey.contains(query))) {
+                    filtered.add(e);
+                }
+            }
+        } else if (currentTab == Tab.PRESETS) {
             for (MorphPresetManager.MorphPreset pr : MorphPresetManager.getAll()) {
                 Entry pe = makePresetEntry(pr);
                 if (query.isEmpty() || pe.searchKey.contains(query)) filtered.add(pe);
@@ -644,6 +665,7 @@ public class MorphCatalogScreen extends Screen {
             List<Entry> source = (currentTab == Tab.BLOCKS) ? CACHED_BLOCKS : CACHED_MOBS;
             for (Entry e : source) {
                 if (!matchesTab(e)) continue;
+                if (isMobCategoryTab(currentTab) && unownedOnly && cfg.unlockedMorphs.contains(e.favKey)) continue;
                 if (!query.isEmpty() && !e.searchKey.contains(query)) continue;
                 filtered.add(e);
             }
@@ -708,14 +730,14 @@ public class MorphCatalogScreen extends Screen {
                 EssentialUiTheme.ACCENT_COBALT, EssentialUiTheme.ACCENT_COBALT_HI);
         graphics.text(this.font, "§lV", railX + 9, panelY + 14, 0xFFFFFFFF);
         graphics.text(this.font, "§lVOXEL", railX + 22, panelY + 11, EssentialUiTheme.TEXT_PRIMARY);
-        graphics.text(this.font, "§7v4.5" + (ClientMorphBridge.isLocalMode() ? " §bLoc" : ""), railX + 22, panelY + 20, EssentialUiTheme.TEXT_MUTED);
+        graphics.text(this.font, "§7v4.6" + (ClientMorphBridge.isLocalMode() ? " §bLoc" : ""), railX + 22, panelY + 20, EssentialUiTheme.TEXT_MUTED);
 
         for (int i = 0; i < RAIL_TABS.length && i < railTabRects.size(); i++) {
             Tab t = RAIL_TABS[i];
             Rect r = railTabRects.get(i);
             boolean active = (t == Tab.ALL_MOBS) ? isMobCategoryTab(currentTab) : (currentTab == t);
             int accent = t == Tab.FAVORITES ? EssentialUiTheme.ACCENT_GOLD
-                    : (t == Tab.PRESETS ? EssentialUiTheme.ACCENT_MINT : EssentialUiTheme.ACCENT_COBALT);
+                    : (t == Tab.OWNED || t == Tab.PRESETS ? EssentialUiTheme.ACCENT_MINT : EssentialUiTheme.ACCENT_COBALT);
             EssentialUiTheme.drawNavItem(graphics, this.font, r.x, r.y, r.w, r.h,
                     t.icon, t.localizedLabel(), active, r.contains(mouseX, mouseY), accent);
         }
@@ -745,6 +767,10 @@ public class MorphCatalogScreen extends Screen {
                 Rect r = subFilterRects.get(i);
                 EssentialUiTheme.drawPillButton(graphics, this.font, r.x, r.y, r.w, r.h,
                         chipLabel(sub), false, currentTab == sub, r.contains(mouseX, mouseY), EssentialUiTheme.ACCENT_COBALT);
+            }
+            if (unownedChipRect != null) {
+                EssentialUiTheme.drawPillButton(graphics, this.font, unownedChipRect.x, unownedChipRect.y, unownedChipRect.w, unownedChipRect.h,
+                        I18n.get("voxelshift.ui.chip.unowned"), false, unownedOnly, unownedChipRect.contains(mouseX, mouseY), EssentialUiTheme.ACCENT_GOLD);
             }
         }
 
@@ -889,18 +915,29 @@ public class MorphCatalogScreen extends Screen {
         if (variantMobType != null) {
             int barY = stageY + stageH - 16;
             int arrowW = 14;
+            boolean hasBabyToggle = MobVariantRegistry.canBeBaby(variantMobType) && MobVariantRegistry.hasSpeciesVariants(variantMobType);
+            int babyW = hasBabyToggle ? 18 : 0;
             variantPrevRect = new Rect(stageX + 2, barY, arrowW, 14);
-            variantNextRect = new Rect(stageX + stageW - arrowW - 2, barY, arrowW, 14);
+            variantNextRect = new Rect(stageX + stageW - arrowW - babyW - (hasBabyToggle ? 4 : 2), barY, arrowW, 14);
+            variantBabyRect = hasBabyToggle ? new Rect(stageX + stageW - babyW - 2, barY, babyW, 14) : null;
             EssentialUiTheme.drawPillButton(graphics, this.font, variantPrevRect.x, variantPrevRect.y, variantPrevRect.w, variantPrevRect.h,
                     "◀", false, false, variantPrevRect.contains(mouseX, mouseY), EssentialUiTheme.ACCENT_PURPLE);
             EssentialUiTheme.drawPillButton(graphics, this.font, variantNextRect.x, variantNextRect.y, variantNextRect.w, variantNextRect.h,
                     "▶", false, false, variantNextRect.contains(mouseX, mouseY), EssentialUiTheme.ACCENT_PURPLE);
+            if (variantBabyRect != null) {
+                boolean isBaby = MobVariantRegistry.isBabyVariant(variantIdxToShow);
+                EssentialUiTheme.drawPillButton(graphics, this.font, variantBabyRect.x, variantBabyRect.y, variantBabyRect.w, variantBabyRect.h,
+                        "👶", false, isBaby, variantBabyRect.contains(mouseX, mouseY), EssentialUiTheme.ACCENT_MINT);
+            }
             String varTxt = MobVariantRegistry.describeVariant(variantMobType, variantIdxToShow, variantToggleToShow, mc.level);
-            graphics.centeredText(this.font, EssentialUiTheme.trim(this.font, varTxt, stageW - arrowW * 2 - 8),
-                    stageX + stageW / 2, barY + 3, EssentialUiTheme.ACCENT_GOLD);
+            int labelCenterX = variantPrevRect.x + variantPrevRect.w + (variantNextRect.x - (variantPrevRect.x + variantPrevRect.w)) / 2;
+            int labelMaxW = Math.max(20, variantNextRect.x - (variantPrevRect.x + variantPrevRect.w) - 4);
+            graphics.centeredText(this.font, EssentialUiTheme.trim(this.font, varTxt, labelMaxW),
+                    labelCenterX, barY + 3, EssentialUiTheme.ACCENT_GOLD);
         } else {
             variantPrevRect = null;
             variantNextRect = null;
+            variantBabyRect = null;
             String hint = selectedEntry != null ? I18n.get("voxelshift.ui.hint_morph") : I18n.get("voxelshift.ui.hint_select");
             graphics.centeredText(this.font, EssentialUiTheme.trim(this.font, hint, stageW - 8),
                     stageX + stageW / 2, stageY + stageH - 11, EssentialUiTheme.TEXT_MUTED);
@@ -1297,6 +1334,13 @@ public class MorphCatalogScreen extends Screen {
                     return true;
                 }
             }
+            if (unownedChipRect != null && unownedChipRect.contains(mx, my)) {
+                playClick(1.22F);
+                unownedOnly = !unownedOnly;
+                scrollRows = 0;
+                rebuildFilter();
+                return true;
+            }
         }
         if (disguiseBrushPickerMode && brushMySkinRect != null && brushMySkinRect.contains(mx, my)) {
             if (mc.player != null) {
@@ -1318,6 +1362,11 @@ public class MorphCatalogScreen extends Screen {
         if (variantNextRect != null && variantNextRect.contains(mx, my)) {
             playClick(1.25F);
             stepStagedOrLiveVariant(1);
+            return true;
+        }
+        if (variantBabyRect != null && variantBabyRect.contains(mx, my)) {
+            playClick(1.32F);
+            stepStagedOrLiveVariant(99);
             return true;
         }
         if (primaryCtaRect != null && primaryCtaRect.contains(mx, my)) {
