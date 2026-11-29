@@ -1,0 +1,318 @@
+package com.darkhunter.voxelshift;
+
+import com.darkhunter.voxelshift.command.VoxelShiftCommands;
+import com.darkhunter.voxelshift.config.VoxelShiftConfig;
+import com.darkhunter.voxelshift.item.VoxelShiftItems;
+import com.darkhunter.voxelshift.morph.AdaptiveInstinctManager;
+import com.darkhunter.voxelshift.morph.CompanionManager;
+import com.darkhunter.voxelshift.morph.EntityDisguiseData;
+import com.darkhunter.voxelshift.morph.EntityDisguiseHolder;
+import com.darkhunter.voxelshift.morph.EntityDisguiseManager;
+import com.darkhunter.voxelshift.morph.EntityTargetHelper;
+import com.darkhunter.voxelshift.morph.LivingBlockEngine;
+import com.darkhunter.voxelshift.morph.MobProfileRegistry;
+import com.darkhunter.voxelshift.morph.MobSkillExecutor;
+import com.darkhunter.voxelshift.morph.MorphChaosManager;
+import com.darkhunter.voxelshift.morph.MorphData;
+import com.darkhunter.voxelshift.morph.MorphDecoyManager;
+import com.darkhunter.voxelshift.morph.MorphEchoManager;
+import com.darkhunter.voxelshift.morph.MorphEssenceManager;
+import com.darkhunter.voxelshift.morph.MorphHabitatEngine;
+import com.darkhunter.voxelshift.morph.MorphInteractionManager;
+import com.darkhunter.voxelshift.morph.MorphManager;
+import com.darkhunter.voxelshift.morph.MorphMasteryManager;
+import com.darkhunter.voxelshift.morph.MorphOverdriveManager;
+import com.darkhunter.voxelshift.morph.MorphPackRegistry;
+import com.darkhunter.voxelshift.morph.MorphPresetManager;
+import com.darkhunter.voxelshift.morph.MorphTrialManager;
+import com.darkhunter.voxelshift.morph.PossessionManager;
+import com.darkhunter.voxelshift.morph.PropHuntManager;
+import com.darkhunter.voxelshift.morph.SpeciesDietManager;
+import com.darkhunter.voxelshift.morph.SwarmAdaptationEngine;
+import com.darkhunter.voxelshift.morph.UniversalMountManager;
+import com.darkhunter.voxelshift.network.EntityDisguiseSyncPayload;
+import com.darkhunter.voxelshift.network.MorphSyncPayload;
+import com.darkhunter.voxelshift.network.VoxelShiftNetworking;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.phys.AABB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.List;
+
+public class VoxelShiftMod implements ModInitializer {
+    public static final String MOD_ID = "voxelshift";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    @Override
+    public void onInitialize() {
+        VoxelShiftConfig.load();
+        MorphPresetManager.load();
+        MorphMasteryManager.load();
+        com.darkhunter.voxelshift.morph.ModCompatEngine.loadOptionalOverrides();
+        MobProfileRegistry.init();
+        MorphPackRegistry.init();
+        VoxelShiftItems.init();
+        VoxelShiftNetworking.registerPayloads();
+        VoxelShiftNetworking.registerServerReceivers();
+
+        ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+            if (entity instanceof AbstractArrow arrow && arrow.getOwner() instanceof ServerPlayer shooter) {
+                MobSkillExecutor.onPlayerProjectileSpawned(shooter, arrow);
+            }
+            if (entity instanceof LivingEntity lv && !(lv instanceof ServerPlayer) && lv instanceof EntityDisguiseHolder holder) {
+                EntityDisguiseData saved = holder.voxelshift$getSavedDisguise();
+                if (saved != null && saved.isActive()) {
+                    EntityDisguiseManager.restoreFromNbt(lv, saved);
+                }
+            }
+        });
+
+        UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            if (world.isClientSide() || entity == null || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+            if (!(player instanceof ServerPlayer sp)) return InteractionResult.PASS;
+
+            MorphData selfData = MorphManager.get(sp.getUUID(), false);
+            var heldTool = sp.getMainHandItem();
+            boolean holdingVoxelTool = heldTool.is(VoxelShiftItems.UNIVERSAL_REINS)
+                    || heldTool.is(VoxelShiftItems.DISGUISE_BRUSH)
+                    || heldTool.is(VoxelShiftItems.POLYMORPH_WAND)
+                    || heldTool.is(VoxelShiftItems.VOXEL_SIPHON);
+            if (selfData.isHuman() && !holdingVoxelTool && MorphPackRegistry.isHumanForbiddenMount(entity)) {
+                sp.sendOverlayMessage(Component.literal("§c🚫 Normal humans cannot ride " + entity.getName().getString() + "!"));
+                return InteractionResult.FAIL;
+            }
+
+            if (MorphInteractionManager.isCarrying(sp.getUUID())) {
+                if (MorphInteractionManager.throwCarriedEntity(sp)) {
+                    return InteractionResult.SUCCESS;
+                }
+            }
+
+            LivingEntity unwrappedTarget = EntityTargetHelper.unwrapLiving(entity);
+            if (sp.isShiftKeyDown() && sp.getMainHandItem().isEmpty()
+                    && unwrappedTarget != null && MorphInteractionManager.canCarryEntities(selfData)) {
+                if (MorphInteractionManager.tryPickupEntity(sp, unwrappedTarget)) {
+                    return InteractionResult.SUCCESS;
+                }
+            }
+
+            if (!sp.isShiftKeyDown() && entity instanceof ServerPlayer targetPlayer) {
+                if (MorphInteractionManager.tryMountMorphedPlayer(sp, targetPlayer)) {
+                    return InteractionResult.SUCCESS;
+                }
+            }
+            return InteractionResult.PASS;
+        });
+
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            if (!world.isClientSide() && player instanceof ServerPlayer sp) {
+                if (MorphInteractionManager.isCarrying(sp.getUUID())) {
+                    MorphInteractionManager.throwCarriedEntity(sp);
+                    return InteractionResult.SUCCESS;
+                }
+                if (PropHuntManager.getPhase() == PropHuntManager.Phase.HUNTING
+                        && PropHuntManager.isSeeker(sp.getUUID())
+                        && entity instanceof ServerPlayer hider
+                        && PropHuntManager.isHider(hider.getUUID())) {
+                    PropHuntManager.onHiderFound(sp.level().getServer(), hider, sp);
+                    return InteractionResult.SUCCESS;
+                }
+            }
+            return InteractionResult.PASS;
+        });
+        UseItemCallback.EVENT.register((player, world, hand) -> {
+            if (!world.isClientSide() && player instanceof ServerPlayer sp) {
+                if (hand == InteractionHand.MAIN_HAND && MorphInteractionManager.isCarrying(sp.getUUID())) {
+                    MorphInteractionManager.throwCarriedEntity(sp);
+                    return InteractionResult.SUCCESS;
+                }
+                if (MorphEssenceManager.tryBottleWithGlassBottle(sp, player.getItemInHand(hand))) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (SpeciesDietManager.tryConsumeSpeciesTreat(sp, player.getItemInHand(hand))) {
+                    return InteractionResult.SUCCESS;
+                }
+            }
+            return InteractionResult.PASS;
+        });
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, env) ->
+                VoxelShiftCommands.register(dispatcher, buildContext));
+
+        AttackBlockCallback.EVENT.register((attacker, world, hand, pos, direction) -> {
+            if (world.isClientSide() || !VoxelShiftConfig.get().enableBlockAttackRedirect) {
+                return InteractionResult.PASS;
+            }
+            if (!(attacker instanceof ServerPlayer sp)) return InteractionResult.PASS;
+
+            BlockPos adjacent = pos.relative(direction);
+            AABB check = new AABB(adjacent).inflate(0.12);
+            List<ServerPlayer> hidden = world.getEntitiesOfClass(ServerPlayer.class, check,
+                    p -> p != sp && p.isAlive() && !p.isSpectator() && MorphManager.get(p.getUUID(), false).isBlock());
+            if (!hidden.isEmpty()) {
+                sp.attack(hidden.get(0));
+                return InteractionResult.SUCCESS;
+            }
+            return InteractionResult.PASS;
+        });
+
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, world) -> {
+            if (entity != null && !(entity instanceof ServerPlayer)) {
+                EntityDisguiseManager.clearServerEntity(entity.getUUID(), world.getServer());
+            }
+        });
+
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, damageSource, damageAmount) -> {
+            if (entity instanceof ServerPlayer sp && PossessionManager.handlePossessedFatalDamage(sp, damageSource)) {
+                return false;
+            }
+            return true;
+        });
+
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
+            if (MorphDecoyManager.isDecoy(entity) || MorphEchoManager.isEcho(entity)) return;
+            com.darkhunter.voxelshift.morph.ModCompatEngine.recordObservedMobEquipment(entity);
+            ServerPlayer killer = null;
+            if (damageSource.getEntity() instanceof ServerPlayer sp1) {
+                killer = sp1;
+            } else if (entity.getKillCredit() instanceof ServerPlayer sp2) {
+                killer = sp2;
+            }
+            if (killer != null && entity.getType() != EntityTypes.PLAYER) {
+                Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+                MorphManager.unlockForPlayer(killer, "mob:" + id, entity.getType().getDescription().getString());
+                MorphData killerMorph = MorphManager.get(killer.getUUID(), false);
+                if (!killerMorph.isHuman()) {
+                    int xp = entity.getMaxHealth() >= 100.0F ? 60 : 25;
+                    MorphMasteryManager.awardXp(killer, killerMorph, xp);
+                    MorphOverdriveManager.addCharge(killer, entity.getMaxHealth() >= 100.0F ? 60 : 28);
+                }
+            }
+        });
+
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                MorphManager.tickServerPlayer(player);
+            }
+            for (ServerLevel level : server.getAllLevels()) {
+                MorphInteractionManager.tickThrownEntities(level);
+            }
+            MorphDecoyManager.tickDecoys(server);
+            MorphEchoManager.tickPlaybacks(server);
+            PropHuntManager.tick(server);
+        });
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            ServerPlayer player = handler.player;
+            server.execute(() -> {
+                MorphData restored = MorphManager.get(player.getUUID(), false);
+                if (!restored.isDefaultHuman()) {
+                    MorphManager.applyAttributesAndFlight(player, MorphData.HUMAN, restored, false);
+                    player.refreshDimensions();
+                    CompanionManager.syncCompanionsForMorph(player, restored);
+                }
+                MorphManager.syncAllToJoiningPlayer(player);
+                MorphManager.syncToTrackingAndSelf(player, restored);
+                EntityDisguiseManager.syncAllToJoiningPlayer(player);
+            });
+        });
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            handler.player.setNoGravity(false);
+            if (!handler.player.getPassengers().isEmpty()) {
+                handler.player.ejectPassengers();
+            }
+            MorphInteractionManager.dropCarried(handler.player);
+            MorphInteractionManager.clearPlayer(handler.player.getUUID());
+            MorphDecoyManager.clearPlayer(handler.player.getUUID(), server);
+            MorphChaosManager.clearPlayer(handler.player.getUUID());
+            LivingBlockEngine.clearPlayer(handler.player.getUUID());
+            AdaptiveInstinctManager.clearPlayer(handler.player.getUUID());
+            PossessionManager.clearPlayer(handler.player);
+            MorphOverdriveManager.clearPlayer(handler.player.getUUID());
+            MorphEchoManager.clearPlayer(handler.player.getUUID());
+            MorphHabitatEngine.clearPlayer(handler.player.getUUID());
+            MorphTrialManager.clearPlayer(handler.player.getUUID());
+            SwarmAdaptationEngine.clearPlayer(handler.player.getUUID());
+            UniversalMountManager.clearPlayer(handler.player.getUUID());
+            CompanionManager.despawnCompanions(handler.player.getUUID(), server);
+            MorphManager.clearServerPlayer(handler.player.getUUID());
+        });
+
+        EntityTrackingEvents.START_TRACKING.register((trackedEntity, player) -> {
+            if (trackedEntity instanceof ServerPlayer target) {
+                MorphData data = MorphManager.get(target.getUUID(), false);
+                if (!data.isDefaultHuman()) {
+                    ServerPlayNetworking.send(player, new MorphSyncPayload(target.getUUID(), data));
+                }
+            } else if (trackedEntity instanceof LivingEntity living) {
+                EntityDisguiseData d = EntityDisguiseManager.getServer(living.getUUID());
+                if ((d == null || !d.isActive()) && living instanceof EntityDisguiseHolder holder) {
+                    d = holder.voxelshift$getSavedDisguise();
+                }
+                if (d != null && d.isActive()) {
+                    EntityDisguiseManager.restoreFromNbt(living, d);
+                    ServerPlayNetworking.send(player, new EntityDisguiseSyncPayload(living.getUUID(), d));
+                }
+            }
+        });
+
+        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
+            MorphData prev = MorphManager.get(oldPlayer.getUUID(), false);
+            if (!alive) {
+                CompanionManager.despawnCompanions(oldPlayer.getUUID(), oldPlayer.level().getServer());
+                PossessionManager.clearPlayer(oldPlayer);
+                MorphOverdriveManager.clearPlayer(oldPlayer.getUUID());
+                com.darkhunter.voxelshift.morph.MorphFactionEngine.clearPlayer(oldPlayer.getUUID());
+                MorphManager.clearHealthMemory(oldPlayer.getUUID());
+                MorphManager.setRawServerState(newPlayer.getUUID(), MorphData.HUMAN);
+            } else if (!prev.isHuman()) {
+                MorphManager.setRawServerState(newPlayer.getUUID(), prev);
+            }
+        });
+
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            MorphData cur = MorphManager.get(newPlayer.getUUID(), false);
+            if (!cur.isHuman()) {
+                MorphManager.applyAttributesAndFlight(newPlayer, MorphData.HUMAN, cur, false);
+                newPlayer.refreshDimensions();
+                CompanionManager.syncCompanionsForMorph(newPlayer, cur);
+            }
+            MorphManager.syncToTrackingAndSelf(newPlayer, cur);
+        });
+
+        LOGGER.info("VoxelShift 4.0 by DarkHunter initialized ({} creatures, {} rider packs, {} presets).",
+                MobProfileRegistry.getAllMorphableCreatures().size(),
+                MorphPackRegistry.getAll().size(),
+                MorphPresetManager.getAll().size());
+    }
+
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+    }
+}
