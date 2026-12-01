@@ -79,6 +79,7 @@ public abstract class LivingEntityTraitsMixin implements EntityDisguiseHolder {
     @Inject(method = "onClimbable", at = @At("HEAD"), cancellable = true)
     private void voxelshift$spiderAndBlockWallClimb(CallbackInfoReturnable<Boolean> cir) {
         if ((Object) this instanceof Player player) {
+            if (MorphManager.isClientPhysicsSuppressed(player)) return;
             MorphData data = MorphManager.get(player);
             boolean canClimbWalls = (data.isBlock() && !data.hasPossessedHost())
                     || data.mode() == MorphMode.SWARM
@@ -92,16 +93,17 @@ public abstract class LivingEntityTraitsMixin implements EntityDisguiseHolder {
     @Inject(method = "canStandOnFluid", at = @At("HEAD"), cancellable = true)
     private void voxelshift$striderWalkOnLava(FluidState fluidState, CallbackInfoReturnable<Boolean> cir) {
         if ((Object) this instanceof Player player) {
+            if (MorphManager.isClientPhysicsSuppressed(player)) return;
             MorphData data = MorphManager.get(player);
             if (fluidState.is(FluidTags.WATER)) {
-                if (data.mode() == MorphMode.SWARM && !player.isShiftKeyDown()
+                if (data.mode() == MorphMode.SWARM
                         && com.darkhunter.voxelshift.morph.SwarmAdaptationEngine.resolveEffectiveForm(player, data) == SwarmForm.BOAT) {
                     cir.setReturnValue(true);
                     return;
                 }
             }
             if (fluidState.is(FluidTags.LAVA)) {
-                if (data.mode() == MorphMode.SWARM && !player.isShiftKeyDown()
+                if (data.mode() == MorphMode.SWARM
                         && com.darkhunter.voxelshift.morph.SwarmAdaptationEngine.resolveEffectiveForm(player, data) == SwarmForm.LAVA_RAFT) {
                     cir.setReturnValue(true);
                     return;

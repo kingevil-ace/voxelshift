@@ -75,6 +75,17 @@ public final class MorphManager {
     private static final Identifier MOD_SCALE_KNOCKBACK = VoxelShiftMod.id("morph_scale_knockback");
     private static final Identifier MOD_SCALE_SPEED = VoxelShiftMod.id("morph_scale_speed");
 
+    private static volatile java.util.function.BooleanSupplier clientLocalModeChecker = () -> false;
+
+    public static void setClientLocalModeChecker(java.util.function.BooleanSupplier checker) {
+        clientLocalModeChecker = checker != null ? checker : () -> false;
+    }
+
+    public static boolean isClientPhysicsSuppressed(Player player) {
+        return player != null && player.level() != null && player.level().isClientSide()
+                && clientLocalModeChecker.getAsBoolean();
+    }
+
     public static MorphData get(Player player) {
         if (player == null) return MorphData.HUMAN;
         return get(player.getUUID(), player.level().isClientSide());
@@ -211,6 +222,7 @@ public final class MorphManager {
             MorphInteractionManager.dropCarried(player);
         }
         applyAttributesAndFlight(player, prev, sanitized, true);
+        BoundWeaponManager.syncBoundWeapon(player, sanitized);
         player.refreshDimensions();
         CompanionManager.syncCompanionsForMorph(player, sanitized);
 
@@ -1270,7 +1282,7 @@ public final class MorphManager {
         if (data.mode() == MorphMode.SWARM) {
             SwarmForm sf = SwarmForm.fromMorphData(data);
             return switch (sf) {
-                case ORB -> EntityDimensions.scalable(0.58F, 0.78F).withEyeHeight(0.48F);
+                case ORB, BLOCK_SQUEEZE -> EntityDimensions.scalable(0.58F, 0.78F).withEyeHeight(0.48F);
                 case CLIMBER -> EntityDimensions.scalable(0.60F, 0.85F).withEyeHeight(0.58F);
                 case BOAT, MINECART, LAVA_RAFT, SLED -> EntityDimensions.scalable(0.60F, 0.90F).withEyeHeight(0.68F);
                 default -> null;
@@ -1443,6 +1455,7 @@ public final class MorphManager {
         MorphTrialManager.tickCheck(player, cur);
         UniversalMountManager.tickMountSteering(player);
         MorphInteractionManager.tickServerPlayer(player, cur);
+        BoundWeaponManager.tickMaintainBoundWeapon(player, cur);
         MorphTradingManager.tickPiglinBartering(player, cur);
         MorphMasteryManager.tickPassiveMastery(player, cur);
 

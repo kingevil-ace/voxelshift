@@ -5,6 +5,9 @@
 	"mixins": [
 		"PlayerDimensionsMixin",
 		"PlayerPersistenceMixin",
+		"PlayerBoundWeaponMixin",
+		"ServerPlayerBoundWeaponMixin",
+		"BlockCollisionMixin",
 		"EntityTraitsMixin",
 		"LivingEntityTraitsMixin",
 		"MobStealthMixin",

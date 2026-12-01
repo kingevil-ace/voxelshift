@@ -20,6 +20,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class UniversalMountManager {
 
     private static final Map<UUID, UUID> AUTHORIZED_VEHICLES = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> LAST_MOUNT_HOP_TICK = new ConcurrentHashMap<>();
+
+    public static boolean isControlledMount(Entity entity) {
+        if (entity == null || entity instanceof Player || !entity.isVehicle()) return false;
+        return AUTHORIZED_VEHICLES.containsValue(entity.getUUID());
+    }
 
     public static boolean isAuthorizedMount(UUID riderUuid, UUID vehicleUuid) {
         if (riderUuid == null || vehicleUuid == null) return false;
@@ -115,20 +121,28 @@ public final class UniversalMountManager {
         if (rider == null || mount == null || mount instanceof Player) return;
 
         boolean isDragon = mount instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+        boolean isPhantom = mount.getType() == net.minecraft.world.entity.EntityTypes.PHANTOM;
+        boolean isHopper = mount.getType() == net.minecraft.world.entity.EntityTypes.SLIME
+                || mount.getType() == net.minecraft.world.entity.EntityTypes.MAGMA_CUBE
+                || mount.getType() == net.minecraft.world.entity.EntityTypes.SULFUR_CUBE
+                || mount.getType() == net.minecraft.world.entity.EntityTypes.RABBIT
+                || mount.getType() == net.minecraft.world.entity.EntityTypes.FROG;
+
         float yaw = rider.getYRot();
         float modelYaw = isDragon ? (yaw + 180.0F) : yaw;
         mount.setYRot(modelYaw);
         mount.setYHeadRot(modelYaw);
         mount.setYBodyRot(modelYaw);
-        mount.setXRot(Mth.clamp(rider.getXRot() * 0.5F, -40.0F, 40.0F));
+        mount.setXRot(Mth.clamp(rider.getXRot() * (isPhantom ? 0.75F : 0.5F), -60.0F, 60.0F));
 
         MobProfile profile = MobProfileRegistry.get(mount.getType(), rider.level());
         boolean canFly = isDragon
+                || isPhantom
                 || mount instanceof net.minecraft.world.entity.boss.wither.WitherBoss
                 || (profile != null && profile.has(MobProfile.Trait.CAN_FLY));
         boolean inWater = mount.isInWater();
 
-        double baseSpeed = isDragon ? 0.72 : (canFly ? 0.52 : (inWater ? 0.36 : 0.30));
+        double baseSpeed = isDragon ? 0.72 : (isPhantom ? 0.64 : (canFly ? 0.52 : (inWater ? 0.36 : 0.30)));
         if (sprint) baseSpeed *= 1.38;
 
         double rad = Math.toRadians(yaw);
@@ -145,7 +159,18 @@ public final class UniversalMountManager {
         Vec3 curVel = mount.getDeltaMovement();
         double vy = curVel.y;
         if (canFly) {
-            if (jump) {
+            if (isPhantom) {
+                Vec3 look = rider.getLookAngle().normalize();
+                if (forward > 0.1F) {
+                    moveX = look.x * baseSpeed + cos * strafe * baseSpeed * 0.55;
+                    moveZ = look.z * baseSpeed + sin * strafe * baseSpeed * 0.55;
+                    vy = jump ? Math.max(0.38, look.y * baseSpeed + 0.25) : Mth.clamp(look.y * baseSpeed, -0.52, 0.52);
+                } else if (forward < -0.1F) {
+                    vy = jump ? 0.34 : 0.0;
+                } else {
+                    vy = jump ? 0.38 : 0.0;
+                }
+            } else if (jump) {
                 vy = 0.36;
             } else if (Math.abs(forward) > 0.1F) {
                 vy = Mth.clamp(-Math.sin(Math.toRadians(rider.getXRot())) * baseSpeed * 0.9, -0.38, 0.42);
@@ -155,16 +180,28 @@ public final class UniversalMountManager {
             mount.fallDistance = 0.0F;
         } else if (inWater) {
             vy = jump ? 0.24 : Mth.clamp(-Math.sin(Math.toRadians(rider.getXRot())) * 0.25, -0.18, 0.22);
+        } else if (isHopper && mount.onGround()) {
+            int lastHop = LAST_MOUNT_HOP_TICK.getOrDefault(mount.getUUID(), -100);
+            if (jump || (mag > 0.001 && (mount.tickCount - lastHop >= 6 || mount.tickCount < lastHop))) {
+                LAST_MOUNT_HOP_TICK.put(mount.getUUID(), mount.tickCount);
+                vy = jump ? 0.54 : 0.44;
+                if (mount.getType() == net.minecraft.world.entity.EntityTypes.SLIME
+                        || mount.getType() == net.minecraft.world.entity.EntityTypes.MAGMA_CUBE
+                        || mount.getType() == net.minecraft.world.entity.EntityTypes.SULFUR_CUBE) {
+                    mount.level().playSound(null, mount.blockPosition(), SoundEvents.SLIME_JUMP, SoundSource.NEUTRAL, 0.65F, 1.0F);
+                }
+            }
         } else if (jump && mount.onGround()) {
             vy = 0.50;
         }
 
-        double nextX = mag > 0.001 ? Mth.lerp(0.55, curVel.x, moveX) : curVel.x * 0.72;
-        double nextZ = mag > 0.001 ? Mth.lerp(0.55, curVel.z, moveZ) : curVel.z * 0.72;
-        mount.setDeltaMovement(nextX, vy, nextZ);
+        double lerpRate = isPhantom ? 0.42 : 0.55;
+        double nextX = mag > 0.001 ? Mth.lerp(lerpRate, curVel.x, moveX) : curVel.x * (isPhantom ? 0.84 : 0.72);
+        double nextZ = mag > 0.001 ? Mth.lerp(lerpRate, curVel.z, moveZ) : curVel.z * (isPhantom ? 0.84 : 0.72);
+        double nextY = isPhantom ? Mth.lerp(0.38, curVel.y, vy) : vy;
+        mount.setDeltaMovement(nextX, nextY, nextZ);
         if (isDragon) {
-
-            mount.setPos(mount.getX() + nextX, mount.getY() + vy, mount.getZ() + nextZ);
+            mount.setPos(mount.getX() + nextX, mount.getY() + nextY, mount.getZ() + nextZ);
         }
         mount.hurtMarked = true;
     }

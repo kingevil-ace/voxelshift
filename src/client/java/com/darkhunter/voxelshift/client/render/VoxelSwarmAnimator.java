@@ -2,13 +2,23 @@ package com.darkhunter.voxelshift.client.render;
 
 import com.darkhunter.voxelshift.morph.MorphData;
 import com.darkhunter.voxelshift.morph.MorphMode;
+import com.darkhunter.voxelshift.morph.PixelHoleNavigator;
 import com.darkhunter.voxelshift.morph.SwarmForm;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.CrossCollisionBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,8 +44,17 @@ public final class VoxelSwarmAnimator {
         public long shatterStartMs = 0L;
         public float shatterIntensity = 1.0F;
         public boolean wasOnGround = true;
-        public double minAirVelY = 0.0;
+        public double peakAirY = Double.NEGATIVE_INFINITY;
         public int lastSecondaryCd = 0;
+
+        public boolean shatterPhysicsInit = false;
+        public final float[] physX = new float[SkinVoxelSampler.TARGET_VOXEL_COUNT];
+        public final float[] physY = new float[SkinVoxelSampler.TARGET_VOXEL_COUNT];
+        public final float[] physZ = new float[SkinVoxelSampler.TARGET_VOXEL_COUNT];
+        public final float[] physVx = new float[SkinVoxelSampler.TARGET_VOXEL_COUNT];
+        public final float[] physVy = new float[SkinVoxelSampler.TARGET_VOXEL_COUNT];
+        public final float[] physVz = new float[SkinVoxelSampler.TARGET_VOXEL_COUNT];
+        public final float[] physBounce = new float[SkinVoxelSampler.TARGET_VOXEL_COUNT];
 
         public long lastFrameMs = 0L;
         public float leftOarPhase = 0.0F;
@@ -71,9 +90,10 @@ public final class VoxelSwarmAnimator {
         }
 
         public void triggerClientShatter(long nowMs, float intensity) {
-            if (nowMs - shatterStartMs < 350L) return;
+            if (nowMs - shatterStartMs < 400L) return;
             shatterStartMs = nowMs;
-            shatterIntensity = Mth.clamp(intensity, 0.7F, 1.8F);
+            shatterIntensity = Mth.clamp(intensity, 0.85F, 2.2F);
+            shatterPhysicsInit = false;
         }
     }
 
@@ -114,7 +134,8 @@ public final class VoxelSwarmAnimator {
                     st.curSwarmForm = nextSwarm;
                     st.swarmShapeStartMs = now;
                 }
-                if (latest.secondaryCooldownTicks() > st.lastSecondaryCd + 4) {
+                if (latest.secondaryCooldownTicks() == com.darkhunter.voxelshift.morph.SwarmAdaptationEngine.SHATTER_ANIM_TICKS
+                        && st.lastSecondaryCd < 4) {
                     st.triggerClientShatter(now, 1.35F);
                 }
             }
@@ -203,6 +224,37 @@ public final class VoxelSwarmAnimator {
             float attackAnim,
             long nowMs
     ) {
+        double px = pos != null ? pos.getX() + 0.5 : 0.0;
+        double py = pos != null ? pos.getY() : 0.0;
+        double pz = pos != null ? pos.getZ() + 0.5 : 0.0;
+        return computeFrameVoxels(
+                st, skinTex, slimSkin, armorPalette, level, pos, px, py, pz, dummyMob, mobState,
+                velX, velY, velZ, bodyYawDeg, onGround, walkPos, walkSpeed,
+                yawRateDeg, headYawRelDeg, headPitchDeg, attackAnim, nowMs
+        );
+    }
+
+    public static List<VoxelCubeBatchRenderer.RenderVoxel> computeFrameVoxels(
+            AnimState st,
+            Identifier skinTex,
+            boolean slimSkin,
+            int[] armorPalette,
+            ClientLevel level,
+            BlockPos pos,
+            double playerX, double playerY, double playerZ,
+            Entity dummyMob,
+            EntityRenderState mobState,
+            double velX, double velY, double velZ,
+            float bodyYawDeg,
+            boolean onGround,
+            float walkPos,
+            float walkSpeed,
+            float yawRateDeg,
+            float headYawRelDeg,
+            float headPitchDeg,
+            float attackAnim,
+            long nowMs
+    ) {
         List<VoxelPoint> skinPts = SkinVoxelSampler.getPlayerVoxels(skinTex, slimSkin, armorPalette);
         List<VoxelPoint> cubeSkinPts = SkinVoxelSampler.getSkinCubeVoxels(skinTex, slimSkin, armorPalette);
 
@@ -217,12 +269,13 @@ public final class VoxelSwarmAnimator {
 
         if (st.currentData.mode() == MorphMode.SWARM) {
             if (!onGround) {
-                if (velY < st.minAirVelY) st.minAirVelY = velY;
-            } else if (!st.wasOnGround && st.minAirVelY < -0.38) {
-                st.triggerClientShatter(nowMs, (float) Mth.clamp(-st.minAirVelY * 1.65, 0.85, 1.75));
-                st.minAirVelY = 0.0;
+                if (playerY > st.peakAirY) st.peakAirY = playerY;
+            } else if (!st.wasOnGround && st.peakAirY > -1e8 && (st.peakAirY - playerY) >= 3.8) {
+                double drop = st.peakAirY - playerY;
+                st.triggerClientShatter(nowMs, (float) Mth.clamp(drop / 4.2, 0.9, 2.2));
+                st.peakAirY = Double.NEGATIVE_INFINITY;
             } else {
-                st.minAirVelY = 0.0;
+                st.peakAirY = Double.NEGATIVE_INFINITY;
             }
             st.wasOnGround = onGround;
         }
@@ -231,7 +284,8 @@ public final class VoxelSwarmAnimator {
             if (st.currentData.mode() == MorphMode.CUBE) {
                 return computeStandaloneCube(st, cubeSkinPts, velX, velY, velZ, timeSec);
             }
-            return computeAdaptiveSwarm(st, skinPts, velX, velY, velZ, bodyYawDeg, onGround,
+            return computeAdaptiveSwarm(st, skinPts, level, pos, playerX, playerY, playerZ,
+                    velX, velY, velZ, bodyYawDeg, onGround,
                     walkPos, walkSpeed, yawRateDeg, headYawRelDeg, headPitchDeg, attackAnim, dt, timeSec, nowMs);
         }
 
@@ -344,9 +398,213 @@ public final class VoxelSwarmAnimator {
         return st.scratchVoxels;
     }
 
+    private record HoleBarrier(
+            float[] holeWorldA,
+            float[] holeWorldB,
+            int holeCount,
+            float playerStrength,
+            boolean horizontalPlane,
+            Direction.Axis normalAxis,
+            float planeCoord,
+            float minBandY,
+            float maxBandY
+    ) {}
+
+    private static Direction.Axis resolveBarrierNormalAxis(
+            BlockState state, double px, double pz, double velX, double velZ, BlockPos pos
+    ) {
+        if ((state.getBlock() instanceof DoorBlock || state.getBlock() instanceof TrapDoorBlock
+                || state.getBlock() instanceof FenceGateBlock) && state.hasProperty(DoorBlock.FACING)) {
+            Direction f = state.getValue(DoorBlock.FACING);
+            return (f == Direction.NORTH || f == Direction.SOUTH) ? Direction.Axis.Z : Direction.Axis.X;
+        }
+        if (state.getBlock() instanceof CrossCollisionBlock) {
+            boolean ew = (state.hasProperty(CrossCollisionBlock.EAST) && state.getValue(CrossCollisionBlock.EAST))
+                    || (state.hasProperty(CrossCollisionBlock.WEST) && state.getValue(CrossCollisionBlock.WEST));
+            boolean ns = (state.hasProperty(CrossCollisionBlock.NORTH) && state.getValue(CrossCollisionBlock.NORTH))
+                    || (state.hasProperty(CrossCollisionBlock.SOUTH) && state.getValue(CrossCollisionBlock.SOUTH));
+            if (ew && !ns) return Direction.Axis.Z;
+            if (ns && !ew) return Direction.Axis.X;
+        }
+        double speed = Math.abs(velX) + Math.abs(velZ);
+        if (speed > 0.025) {
+            return Math.abs(velX) > Math.abs(velZ) ? Direction.Axis.X : Direction.Axis.Z;
+        }
+        double dx = Math.abs(px - (pos.getX() + 0.5));
+        double dz = Math.abs(pz - (pos.getZ() + 0.5));
+        return dx >= dz ? Direction.Axis.X : Direction.Axis.Z;
+    }
+
+    private static HoleBarrier findNearbyHoleBarrier(
+            ClientLevel level, double px, double py, double pz, double velX, double velY, double velZ
+    ) {
+        if (level == null) return null;
+        BlockPos base = BlockPos.containing(px, py + 0.15, pz);
+        BlockPos[] candidates = new BlockPos[]{
+                base,
+                base.above(),
+                base.north(), base.south(), base.east(), base.west(),
+                base.above().north(), base.above().south(), base.above().east(), base.above().west(),
+                velY < -0.04 ? base.below() : null
+        };
+
+        BlockPos bestPos = null;
+        BlockState bestState = null;
+        BlockPixelHoleScanner.HoleInfo bestInfo = null;
+        boolean bestHoriz = false;
+        Direction.Axis bestAxis = Direction.Axis.Z;
+        float bestPlane = 0.0F;
+        float bestStrength = 0.0F;
+        float bestMinY = 0.0F;
+        float bestMaxY = 2.0F;
+
+        for (BlockPos bp : candidates) {
+            if (bp == null) continue;
+            BlockState bs = level.getBlockState(bp);
+            if (!PixelHoleNavigator.isPerforatedBarrier(bs, level, bp)) continue;
+
+            boolean horizontalPlane = bs.getBlock() instanceof TrapDoorBlock
+                    && bs.hasProperty(TrapDoorBlock.OPEN)
+                    && !bs.getValue(TrapDoorBlock.OPEN);
+            Direction.Axis normalAxis = horizontalPlane
+                    ? Direction.Axis.Y
+                    : resolveBarrierNormalAxis(bs, px, pz, velX, velZ, bp);
+
+            BlockPos holePos = bp;
+            BlockState holeState = bs;
+            BlockPixelHoleScanner.HoleInfo info = BlockPixelHoleScanner.getHoleInfo(bs, level, bp, normalAxis);
+            boolean isDoor = bs.getBlock() instanceof DoorBlock && bs.hasProperty(DoorBlock.HALF);
+            if (!info.hasHoles && isDoor) {
+                BlockPos partner = bs.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER ? bp.above() : bp.below();
+                BlockState ps = level.getBlockState(partner);
+                if (ps.getBlock() == bs.getBlock()) {
+                    BlockPixelHoleScanner.HoleInfo pInfo = BlockPixelHoleScanner.getHoleInfo(ps, level, partner, normalAxis);
+                    if (pInfo.hasHoles) {
+                        holePos = partner;
+                        holeState = ps;
+                        info = pInfo;
+                    }
+                }
+            }
+            if (!info.hasHoles || info.count <= 0) continue;
+
+            float planeCoord;
+            float dist;
+            if (horizontalPlane) {
+                planeCoord = holePos.getY() + (holeState.hasProperty(TrapDoorBlock.HALF)
+                        && holeState.getValue(TrapDoorBlock.HALF) == Half.TOP ? 0.90F : 0.10F);
+                double hx = Math.max(0.0, Math.abs(px - (holePos.getX() + 0.5)) - 0.52);
+                double hz = Math.max(0.0, Math.abs(pz - (holePos.getZ() + 0.5)) - 0.52);
+                double dy = Math.abs((py + 0.55) - planeCoord);
+                dist = (float) Math.sqrt(hx * hx + hz * hz + dy * dy);
+            } else if ((holeState.getBlock() instanceof DoorBlock || holeState.getBlock() instanceof TrapDoorBlock)
+                    && holeState.hasProperty(DoorBlock.FACING)) {
+                Direction facing = holeState.getValue(DoorBlock.FACING);
+                if (normalAxis == Direction.Axis.Z) {
+                    planeCoord = holePos.getZ() + (facing == Direction.SOUTH ? 0.094F : 0.906F);
+                    double lateral = Math.max(0.0, Math.abs(px - (holePos.getX() + 0.5)) - 0.55);
+                    dist = (float) Math.hypot(Math.abs(pz - planeCoord), lateral);
+                } else {
+                    planeCoord = holePos.getX() + (facing == Direction.EAST ? 0.094F : 0.906F);
+                    double lateral = Math.max(0.0, Math.abs(pz - (holePos.getZ() + 0.5)) - 0.55);
+                    dist = (float) Math.hypot(Math.abs(px - planeCoord), lateral);
+                }
+            } else {
+                if (normalAxis == Direction.Axis.Z) {
+                    planeCoord = holePos.getZ() + 0.5F;
+                    double lateral = Math.max(0.0, Math.abs(px - (holePos.getX() + 0.5)) - 0.55);
+                    dist = (float) Math.hypot(Math.abs(pz - planeCoord), lateral);
+                } else {
+                    planeCoord = holePos.getX() + 0.5F;
+                    double lateral = Math.max(0.0, Math.abs(pz - (holePos.getZ() + 0.5)) - 0.55);
+                    dist = (float) Math.hypot(Math.abs(px - planeCoord), lateral);
+                }
+            }
+
+            float strength = Mth.clamp(1.0F - dist / 0.72F, 0.0F, 1.0F);
+            if (strength > 0.02F && strength > bestStrength) {
+                bestStrength = strength;
+                bestPos = holePos;
+                bestState = holeState;
+                bestInfo = info;
+                bestHoriz = horizontalPlane;
+                bestAxis = normalAxis;
+                bestPlane = planeCoord;
+                if (isDoor) {
+                    int baseDoorY = bs.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER ? bp.getY() : bp.getY() - 1;
+                    bestMinY = baseDoorY - 0.05F;
+                    bestMaxY = baseDoorY + 2.05F;
+                } else {
+                    boolean blockedAbove = !level.getBlockState(holePos.above())
+                            .getCollisionShape(level, holePos.above(), CollisionContext.empty()).isEmpty();
+                    bestMinY = holePos.getY() - 0.05F;
+                    bestMaxY = blockedAbove ? holePos.getY() + 2.05F : holePos.getY() + 1.05F;
+                }
+            }
+        }
+
+        if (bestPos == null || bestInfo == null) return null;
+
+        List<Float> worldA = new ArrayList<>(128);
+        List<Float> worldB = new ArrayList<>(128);
+        appendBarrierHoles(worldA, worldB, bestPos, bestInfo, bestHoriz, bestAxis);
+
+        if (!bestHoriz) {
+            BlockPos[] sideOffsets = (bestAxis == Direction.Axis.Z)
+                    ? new BlockPos[]{bestPos.west(), bestPos.east(), bestPos.above(), bestPos.below()}
+                    : new BlockPos[]{bestPos.north(), bestPos.south(), bestPos.above(), bestPos.below()};
+            for (BlockPos nb : sideOffsets) {
+                BlockState ns = level.getBlockState(nb);
+                if (ns.getBlock() == bestState.getBlock() && PixelHoleNavigator.isPerforatedBarrier(ns, level, nb)) {
+                    BlockPixelHoleScanner.HoleInfo nInfo = BlockPixelHoleScanner.getHoleInfo(ns, level, nb, bestAxis);
+                    if (nInfo.hasHoles && nInfo.count > 0) {
+                        appendBarrierHoles(worldA, worldB, nb, nInfo, false, bestAxis);
+                        bestMaxY = Math.max(bestMaxY, nb.getY() + 1.05F);
+                        bestMinY = Math.min(bestMinY, nb.getY() - 0.05F);
+                    }
+                }
+            }
+        }
+
+        int n = Math.min(160, worldA.size());
+        if (n <= 0) return null;
+        float[] arrA = new float[n];
+        float[] arrB = new float[n];
+        for (int i = 0; i < n; i++) {
+            int src = (int) (((long) i * worldA.size()) / n);
+            arrA[i] = worldA.get(src);
+            arrB[i] = worldB.get(src);
+        }
+        return new HoleBarrier(arrA, arrB, n, bestStrength, bestHoriz, bestAxis, bestPlane, bestMinY, bestMaxY);
+    }
+
+    private static void appendBarrierHoles(
+            List<Float> worldA, List<Float> worldB,
+            BlockPos pos, BlockPixelHoleScanner.HoleInfo info,
+            boolean horizontalPlane, Direction.Axis normalAxis
+    ) {
+        for (int i = 0; i < info.count; i++) {
+            float u = info.holeU[i];
+            float v = info.holeV[i];
+            if (horizontalPlane) {
+                worldA.add(pos.getX() + u);
+                worldB.add(pos.getZ() + v);
+            } else if (normalAxis == Direction.Axis.Z) {
+                worldA.add(pos.getX() + u);
+                worldB.add(pos.getY() + v);
+            } else {
+                worldA.add(pos.getZ() + u);
+                worldB.add(pos.getY() + v);
+            }
+        }
+    }
+
     private static List<VoxelCubeBatchRenderer.RenderVoxel> computeAdaptiveSwarm(
             AnimState st,
             List<VoxelPoint> skinPts,
+            ClientLevel level,
+            BlockPos worldPos,
+            double playerX, double playerY, double playerZ,
             double velX, double velY, double velZ,
             float bodyYawDeg,
             boolean onGround,
@@ -384,6 +642,7 @@ public final class VoxelSwarmAnimator {
 
         float[] tmpA = new float[4];
         float[] tmpB = new float[4];
+        HoleBarrier holeBarrier = shattering ? null : findNearbyHoleBarrier(level, playerX, playerY, playerZ, velX, velY, velZ);
 
         int count = Math.min(st.scratchVoxels.size(), skinPts.size());
         for (int i = 0; i < count; i++) {
@@ -429,47 +688,142 @@ public final class VoxelSwarmAnimator {
             }
 
             if (shattering) {
-                boolean isHead = (skin.partId == VoxelPoint.PART_HEAD)
-                        || (skin.partId == VoxelPoint.PART_GENERIC && skin.heightNorm >= 0.72F);
-                float dirAngle = skin.seed * 6.283185F + (i * 0.618034F) * 6.283185F;
-                float radialDist = isHead
-                        ? (0.04F + skin.seed * 0.08F)
-                        : (0.75F + skin.seed * 2.35F) * st.shatterIntensity;
-                float sxTarget = isHead ? (rx * 0.92F) : (Mth.cos(dirAngle) * radialDist);
-                float szTarget = isHead ? (rz * 0.92F) : (Mth.sin(dirAngle) * radialDist);
-                float syGround = isHead ? (0.04F + (skin.y - 1.38F) * 0.95F) : (0.045F + skin.seed * 0.045F);
-
-                if (shatterT < 0.44F) {
-                    float p1 = shatterT / 0.44F;
-                    float outEase = 1.0F - (1.0F - p1) * (1.0F - p1);
-                    float hop = isHead
-                            ? (Mth.sin(p1 * Mth.PI) * 0.10F)
-                            : (Mth.abs(Mth.sin(p1 * Mth.PI * 1.65F)) * (1.0F - p1 * 0.75F) * (0.55F + skin.seed * 0.65F));
-                    fx = Mth.lerp(outEase, fx, sxTarget);
-                    fz = Mth.lerp(outEase, fz, szTarget);
-                    fy = Math.max(0.04F, Mth.lerp(outEase, fy, syGround) + hop);
-                } else if (shatterT < 0.58F) {
-                    float tremble = Mth.sin(timeSec * 28.0F + skin.seed * 12.0F) * 0.012F;
-                    fx = sxTarget + tremble;
-                    fy = syGround;
-                    fz = szTarget - tremble;
-                } else {
-                    float stagger = (skin.seed - 0.5F) * 0.12F;
-                    float p3 = Mth.clamp((shatterT - 0.58F + stagger) / 0.38F, 0.0F, 1.0F);
-                    float backEase = smoothstep(p3);
-                    float swirl = Mth.sin(backEase * Mth.PI) * 0.36F;
-                    float ang = dirAngle + backEase * 4.2F;
-                    fx = Mth.lerp(backEase, sxTarget, fx) + Mth.cos(ang) * swirl;
-                    fz = Mth.lerp(backEase, szTarget, fz) + Mth.sin(ang) * swirl;
-                    fy = Mth.lerp(backEase, syGround, fy) + Mth.sin(backEase * Mth.PI) * 0.28F;
+                if (!st.shatterPhysicsInit) {
+                    java.util.concurrent.ThreadLocalRandom rng = java.util.concurrent.ThreadLocalRandom.current();
+                    float burst = 2.4F * st.shatterIntensity;
+                    for (int j = 0; j < count; j++) {
+                        VoxelPoint sp = skinPts.get(j);
+                        float sx0 = sp.x * cosY - sp.z * sinY;
+                        float sz0 = sp.x * sinY + sp.z * cosY;
+                        st.physX[j] = sx0;
+                        st.physY[j] = sp.y;
+                        st.physZ[j] = sz0;
+                        float angle = rng.nextFloat() * Mth.TWO_PI;
+                        float horizSpd = (0.75F + rng.nextFloat() * 2.6F) * burst;
+                        st.physVx[j] = Mth.cos(angle) * horizSpd + (rng.nextFloat() - 0.5F) * 1.4F;
+                        st.physVz[j] = Mth.sin(angle) * horizSpd + (rng.nextFloat() - 0.5F) * 1.4F;
+                        st.physVy[j] = (1.6F + rng.nextFloat() * 3.8F) * st.shatterIntensity;
+                        st.physBounce[j] = 0.30F + rng.nextFloat() * 0.32F;
+                    }
+                    st.shatterPhysicsInit = true;
                 }
+                if (shatterT < 0.56F) {
+                    float stepDt = Math.min(dt, 0.045F);
+                    float nx = st.physX[i] + st.physVx[i] * stepDt;
+                    float ny = st.physY[i] + st.physVy[i] * stepDt;
+                    float nz = st.physZ[i] + st.physVz[i] * stepDt;
+                    st.physVy[i] -= 19.5F * stepDt;
+
+                    if (ny < 0.04F) {
+                        ny = 0.04F;
+                        if (st.physVy[i] < -0.25F) {
+                            st.physVy[i] = -st.physVy[i] * st.physBounce[i];
+                            st.physVx[i] *= 0.72F;
+                            st.physVz[i] *= 0.72F;
+                        } else {
+                            st.physVy[i] = 0.0F;
+                            st.physVx[i] *= 0.80F;
+                            st.physVz[i] *= 0.80F;
+                        }
+                    }
+                    if (level != null && worldPos != null && (i & 3) == 0) {
+                        BlockPos bp = BlockPos.containing(worldPos.getX() + 0.5 + nx, worldPos.getY() + ny, worldPos.getZ() + 0.5 + nz);
+                        if (!level.getBlockState(bp).getCollisionShape(level, bp).isEmpty()) {
+                            st.physVx[i] = -st.physVx[i] * 0.55F;
+                            st.physVz[i] = -st.physVz[i] * 0.55F;
+                            nx = st.physX[i];
+                            nz = st.physZ[i];
+                        }
+                    }
+                    st.physX[i] = nx;
+                    st.physY[i] = ny;
+                    st.physZ[i] = nz;
+                    fx = nx;
+                    fy = ny;
+                    fz = nz;
+                } else {
+                    float stagger = (skin.seed - 0.5F) * 0.14F;
+                    float p3 = Mth.clamp((shatterT - 0.56F + stagger) / 0.40F, 0.0F, 1.0F);
+                    float backEase = smoothstep(p3);
+                    float swirl = Mth.sin(backEase * Mth.PI) * 0.28F;
+                    float ang = skin.seed * Mth.TWO_PI + backEase * 4.5F;
+                    fx = Mth.lerp(backEase, st.physX[i], fx) + Mth.cos(ang) * swirl;
+                    fz = Mth.lerp(backEase, st.physZ[i], fz) + Mth.sin(ang) * swirl;
+                    fy = Mth.lerp(backEase, st.physY[i], fy) + Mth.sin(backEase * Mth.PI) * 0.22F;
+                }
+            } else {
+                st.shatterPhysicsInit = false;
+            }
+
+            if (holeBarrier != null && holeBarrier.playerStrength > 0.02F && !shattering) {
+                double vxW = playerX + fx;
+                double vyW = playerY + fy;
+                double vzW = playerZ + fz;
+                boolean inVertBand = holeBarrier.horizontalPlane
+                        || (vyW >= holeBarrier.minBandY && vyW <= holeBarrier.maxBandY);
+                if (inVertBand) {
+                    double dPlane = holeBarrier.horizontalPlane
+                            ? (vyW - holeBarrier.planeCoord)
+                            : (holeBarrier.normalAxis == Direction.Axis.Z
+                            ? (vzW - holeBarrier.planeCoord)
+                            : (vxW - holeBarrier.planeCoord));
+                    float voxelProx = Mth.clamp(1.0F - (float) (Math.abs(dPlane) / 0.56), 0.0F, 1.0F);
+                    float pinch = smoothstep(voxelProx * Mth.clamp(holeBarrier.playerStrength * 1.35F, 0.0F, 1.0F));
+                    if (pinch > 0.01F) {
+                        float qA = (float) (holeBarrier.horizontalPlane
+                                ? vxW
+                                : (holeBarrier.normalAxis == Direction.Axis.Z ? vxW : vzW));
+                        float qB = (float) (holeBarrier.horizontalPlane ? vzW : vyW);
+                        qA += (skin.seed - 0.5F) * 0.16F;
+                        qB += (Mth.sin(skin.seed * 19.3F) * 0.08F);
+
+                        int bestIdx = 0;
+                        float bestD2 = Float.MAX_VALUE;
+                        for (int h = 0; h < holeBarrier.holeCount; h++) {
+                            float da = holeBarrier.holeWorldA[h] - qA;
+                            float db = holeBarrier.holeWorldB[h] - qB;
+                            float d2 = da * da + db * db;
+                            if (d2 < bestD2) {
+                                bestD2 = d2;
+                                bestIdx = h;
+                            }
+                        }
+
+                        float targetA = holeBarrier.holeWorldA[bestIdx]
+                                + Mth.cos(timeSec * 11.0F + skin.seed * Mth.TWO_PI) * 0.014F;
+                        float targetB = holeBarrier.holeWorldB[bestIdx]
+                                + Mth.sin(timeSec * 10.5F + skin.seed * Mth.TWO_PI) * 0.014F;
+                        float streamStretch = (skin.seed - 0.5F) * 0.22F * pinch;
+
+                        if (holeBarrier.horizontalPlane) {
+                            fx = Mth.lerp(pinch, fx, (float) (targetA - playerX));
+                            fz = Mth.lerp(pinch, fz, (float) (targetB - playerZ));
+                            fy += streamStretch;
+                        } else if (holeBarrier.normalAxis == Direction.Axis.Z) {
+                            fx = Mth.lerp(pinch, fx, (float) (targetA - playerX));
+                            fy = Mth.lerp(pinch, fy, (float) (targetB - playerY));
+                            fz += streamStretch;
+                        } else {
+                            fz = Mth.lerp(pinch, fz, (float) (targetA - playerZ));
+                            fy = Mth.lerp(pinch, fy, (float) (targetB - playerY));
+                            fx += streamStretch;
+                        }
+                        lSize *= Mth.lerp(pinch, 1.0F, 0.58F);
+                    }
+                }
+            }
+
+            int outArgb = skin.argb;
+            if (curForm == SwarmForm.BOAT && !subMorphing) {
+                int woodColor = ((i & 3) == 0) ? 0xFF8C6438 : 0xFFA57B48;
+                outArgb = VoxelPoint.lerpArgb(woodColor, skin.argb, 0.22F);
             }
 
             rv.x = fx;
             rv.y = fy;
             rv.z = fz;
-            rv.halfSize = lSize * 0.5F * (0.96F + 0.06F * Mth.sin(phase));
-            unpackColor(rv, skin.argb, 255);
+            rv.halfSize = lSize * 0.5F * (0.96F + 0.05F * Mth.sin(phase));
+            unpackColor(rv, outArgb, 255);
         }
         return st.scratchVoxels;
     }

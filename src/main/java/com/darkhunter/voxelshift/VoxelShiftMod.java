@@ -2,7 +2,6 @@ package com.darkhunter.voxelshift;
 
 import com.darkhunter.voxelshift.command.VoxelShiftCommands;
 import com.darkhunter.voxelshift.config.VoxelShiftConfig;
-import com.darkhunter.voxelshift.item.VoxelShiftItems;
 import com.darkhunter.voxelshift.morph.AdaptiveInstinctManager;
 import com.darkhunter.voxelshift.morph.CompanionManager;
 import com.darkhunter.voxelshift.morph.EntityDisguiseData;
@@ -16,7 +15,6 @@ import com.darkhunter.voxelshift.morph.MorphChaosManager;
 import com.darkhunter.voxelshift.morph.MorphData;
 import com.darkhunter.voxelshift.morph.MorphDecoyManager;
 import com.darkhunter.voxelshift.morph.MorphEchoManager;
-import com.darkhunter.voxelshift.morph.MorphEssenceManager;
 import com.darkhunter.voxelshift.morph.MorphHabitatEngine;
 import com.darkhunter.voxelshift.morph.MorphInteractionManager;
 import com.darkhunter.voxelshift.morph.MorphManager;
@@ -76,13 +74,13 @@ public class VoxelShiftMod implements ModInitializer {
         com.darkhunter.voxelshift.morph.ModCompatEngine.loadOptionalOverrides();
         MobProfileRegistry.init();
         MorphPackRegistry.init();
-        VoxelShiftItems.init();
         VoxelShiftNetworking.registerPayloads();
         VoxelShiftNetworking.registerServerReceivers();
 
         ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
-            if (entity instanceof AbstractArrow arrow && arrow.getOwner() instanceof ServerPlayer shooter) {
-                MobSkillExecutor.onPlayerProjectileSpawned(shooter, arrow);
+            if (entity instanceof net.minecraft.world.entity.projectile.Projectile proj
+                    && proj.getOwner() instanceof ServerPlayer shooter) {
+                MobSkillExecutor.onPlayerAnyProjectileSpawned(shooter, proj);
             }
             if (entity instanceof LivingEntity lv && !(lv instanceof ServerPlayer) && lv instanceof EntityDisguiseHolder holder) {
                 EntityDisguiseData saved = holder.voxelshift$getSavedDisguise();
@@ -98,11 +96,7 @@ public class VoxelShiftMod implements ModInitializer {
 
             MorphData selfData = MorphManager.get(sp.getUUID(), false);
             var heldTool = sp.getMainHandItem();
-            boolean holdingVoxelTool = heldTool.is(VoxelShiftItems.UNIVERSAL_REINS)
-                    || heldTool.is(VoxelShiftItems.DISGUISE_BRUSH)
-                    || heldTool.is(VoxelShiftItems.POLYMORPH_WAND)
-                    || heldTool.is(VoxelShiftItems.VOXEL_SIPHON);
-            if (selfData.isHuman() && !holdingVoxelTool && MorphPackRegistry.isHumanForbiddenMount(entity)) {
+            if (selfData.isHuman() && MorphPackRegistry.isHumanForbiddenMount(entity)) {
                 sp.sendOverlayMessage(Component.literal("§c🚫 Normal humans cannot ride " + entity.getName().getString() + "!"));
                 return InteractionResult.FAIL;
             }
@@ -126,6 +120,9 @@ public class VoxelShiftMod implements ModInitializer {
                     return InteractionResult.SUCCESS;
                 }
                 if (com.darkhunter.voxelshift.morph.MorphTradingManager.tryOpenVillagerTrade(sp, targetPlayer)) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (MorphInteractionManager.tryInteractWithMorphedPlayer(sp, targetPlayer, heldTool)) {
                     return InteractionResult.SUCCESS;
                 }
                 if (MorphInteractionManager.tryApplySaddle(sp, targetPlayer, heldTool)) {
@@ -172,9 +169,6 @@ public class VoxelShiftMod implements ModInitializer {
                         && com.darkhunter.voxelshift.morph.MorphTradingManager.tryOpenVillagerTrade(sp, sp)) {
                     return InteractionResult.SUCCESS;
                 }
-                if (MorphEssenceManager.tryBottleWithGlassBottle(sp, held)) {
-                    return InteractionResult.SUCCESS;
-                }
                 if (SpeciesDietManager.tryConsumeSpeciesTreat(sp, held)) {
                     return InteractionResult.SUCCESS;
                 }
@@ -209,8 +203,11 @@ public class VoxelShiftMod implements ModInitializer {
         });
 
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, damageSource, damageAmount) -> {
-            if (entity instanceof ServerPlayer sp && PossessionManager.handlePossessedFatalDamage(sp, damageSource)) {
-                return false;
+            if (entity instanceof ServerPlayer sp) {
+                if (PossessionManager.handlePossessedFatalDamage(sp, damageSource)) {
+                    return false;
+                }
+                com.darkhunter.voxelshift.morph.BoundWeaponManager.stripAllBoundWeapons(sp);
             }
             return true;
         });
@@ -242,6 +239,7 @@ public class VoxelShiftMod implements ModInitializer {
             }
             for (ServerLevel level : server.getAllLevels()) {
                 MorphInteractionManager.tickThrownEntities(level);
+                EntityDisguiseManager.tickDisguisedMobs(level);
             }
             MorphDecoyManager.tickDecoys(server);
             MorphEchoManager.tickPlaybacks(server);
@@ -269,6 +267,7 @@ public class VoxelShiftMod implements ModInitializer {
                 handler.player.ejectPassengers();
             }
             MorphInteractionManager.dropCarried(handler.player);
+            com.darkhunter.voxelshift.morph.BoundWeaponManager.stripAllBoundWeapons(handler.player);
             MorphInteractionManager.clearPlayer(handler.player.getUUID());
             com.darkhunter.voxelshift.morph.MorphTradingManager.clearPlayer(handler.player.getUUID());
             MorphDecoyManager.clearPlayer(handler.player.getUUID(), server);

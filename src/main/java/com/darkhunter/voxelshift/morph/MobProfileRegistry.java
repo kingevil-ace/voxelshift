@@ -32,16 +32,16 @@ public final class MobProfileRegistry {
                 .traits(Trait.CAN_FLY, Trait.FIRE_IMMUNE, Trait.NO_FALL_DAMAGE, Trait.FREEZE_IMMUNE,
                         Trait.WITHER_IMMUNE, Trait.POISON_IMMUNE, Trait.EFFECT_IMMUNE_BOSS,
                         Trait.NO_DROWN_CONSTRUCT, Trait.NIGHT_VISION, Trait.UPPERCUT_MELEE)
-                .primary("Dragon Acid Fireball", 100)
-                .secondary("Dragon Wing Gust", 140)
+                .primary("Dragon Acid Fireball", 40)
+                .secondary("Dragon Wing Gust", 75)
                 .hp(200).speed(1.25).damage(9).armor(8).kbRes(1.0).cam(10.0).step(1.5));
 
         reg(EntityTypes.WITHER, MobProfile.builder(Category.BOSS, Faction.UNDEAD)
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.CAN_FLY, Trait.FIRE_IMMUNE, Trait.NO_FALL_DAMAGE, Trait.FREEZE_IMMUNE,
                         Trait.WITHER_IMMUNE, Trait.POISON_IMMUNE, Trait.NO_DROWN_CONSTRUCT, Trait.UNDEAD_HEAL_INVERT)
-                .primary("Wither Skull Volley", 40)
-                .secondary("Blue Skull & Wither Nova", 100)
+                .primary("Wither Skull Volley", 12)
+                .secondary("Blue Skull & Wither Nova", 45)
                 .hp(300).speed(1.15).damage(7).armor(4).kbRes(0.85).cam(6.5));
 
         reg(EntityTypes.WARDEN, MobProfile.builder(Category.BOSS, Faction.WARDEN)
@@ -77,15 +77,15 @@ public final class MobProfileRegistry {
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.CAN_FLY, Trait.SLOW_FALL, Trait.FIRE_IMMUNE, Trait.NO_FALL_DAMAGE,
                         Trait.WATER_SENSITIVE, Trait.SNOWBALL_WEAK, Trait.FIRE_MELEE, Trait.THORNS_FIRE)
-                .primary("Triple Fireball Volley", 100)
-                .secondary("Inferno Ring", 100)
+                .primary("Triple Fireball Volley", 26)
+                .secondary("Inferno Ring", 65)
                 .hp(20).speed(1.0).damage(5));
 
         reg(EntityTypes.GHAST, MobProfile.builder(Category.NETHER_END, Faction.NETHER)
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.CAN_FLY, Trait.FIRE_IMMUNE, Trait.NO_FALL_DAMAGE)
-                .primary("Explosive Ghast Fireball", 60)
-                .secondary("Thermal Updraft", 60)
+                .primary("Explosive Ghast Fireball", 30)
+                .secondary("Thermal Updraft", 45)
                 .hp(10).speed(1.0).cam(8.5));
 
         reg(EntityTypes.HAPPY_GHAST, MobProfile.builder(Category.PASSIVE, Faction.ANIMAL)
@@ -99,28 +99,28 @@ public final class MobProfileRegistry {
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.SUNLIGHT_BURN, Trait.POISON_IMMUNE, Trait.NO_DROWN_CONSTRUCT,
                         Trait.UNDEAD_HEAL_INVERT, Trait.INFINITE_AMMO, Trait.CHARGED_WEAPON_SKILL)
-                .primary("Charged Bone Bow (90%)", 40)
+                .primary("Charged Bone Bow (90%)", 16)
                 .hp(20).speed(1.0));
 
         reg(EntityTypes.STRAY, MobProfile.builder(Category.HOSTILE, Faction.UNDEAD)
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.SUNLIGHT_BURN, Trait.FREEZE_IMMUNE, Trait.POISON_IMMUNE, Trait.NO_DROWN_CONSTRUCT,
                         Trait.SLOWNESS_MELEE, Trait.UNDEAD_HEAL_INVERT, Trait.INFINITE_AMMO, Trait.CHARGED_WEAPON_SKILL)
-                .primary("Charged Frost Bow (90%)", 40)
+                .primary("Charged Frost Bow (90%)", 16)
                 .hp(20).speed(1.0));
 
         reg(EntityTypes.BOGGED, MobProfile.builder(Category.HOSTILE, Faction.UNDEAD)
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.SUNLIGHT_BURN, Trait.POISON_IMMUNE, Trait.NO_DROWN_CONSTRUCT, Trait.POISON_MELEE,
                         Trait.UNDEAD_HEAL_INVERT, Trait.INFINITE_AMMO, Trait.CHARGED_WEAPON_SKILL)
-                .primary("Charged Venom Bow (90%)", 70)
+                .primary("Charged Venom Bow (90%)", 22)
                 .hp(16).speed(1.0));
 
         reg(EntityTypes.PARCHED, MobProfile.builder(Category.HOSTILE, Faction.UNDEAD)
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.POISON_IMMUNE, Trait.NO_DROWN_CONSTRUCT, Trait.WEAKNESS_MELEE,
                         Trait.UNDEAD_HEAL_INVERT, Trait.INFINITE_AMMO, Trait.CHARGED_WEAPON_SKILL)
-                .primary("Charged Desert Bow (90%)", 70)
+                .primary("Charged Desert Bow (90%)", 22)
                 .hp(16).speed(1.02));
 
         reg(EntityTypes.WITHER_SKELETON, MobProfile.builder(Category.NETHER_END, Faction.UNDEAD)
@@ -152,7 +152,7 @@ public final class MobProfileRegistry {
                 .resp(Respiration.AMPHIBIOUS_FULL)
                 .traits(Trait.SUNLIGHT_BURN, Trait.WATER_BREATHING, Trait.FAST_SWIM, Trait.POISON_IMMUNE,
                         Trait.UNDEAD_HEAL_INVERT, Trait.INFINITE_AMMO, Trait.CHARGED_WEAPON_SKILL)
-                .primary("Charged Trident (90%)", 40)
+                .primary("Charged Trident (90%)", 18)
                 .hp(20).speed(0.95).damage(2).armor(2));
 
         reg(EntityTypes.ZOMBIFIED_PIGLIN, MobProfile.builder(Category.NETHER_END, Faction.NETHER)
@@ -178,8 +178,8 @@ public final class MobProfileRegistry {
         reg(EntityTypes.BREEZE, MobProfile.builder(Category.HOSTILE, Faction.NONE)
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.NO_FALL_DAMAGE, Trait.HIGH_JUMP, Trait.NO_DROWN_CONSTRUCT)
-                .primary("Wind Charge Shot", 40)
-                .secondary("Whirlwind Super-Leap", 40)
+                .primary("Wind Charge Shot", 16)
+                .secondary("Whirlwind Super-Leap", 30)
                 .hp(30).speed(1.18).jump(0.28));
 
         reg(EntityTypes.CREAKING, MobProfile.builder(Category.HOSTILE, Faction.NONE)
@@ -198,14 +198,14 @@ public final class MobProfileRegistry {
         reg(EntityTypes.ILLUSIONER, MobProfile.builder(Category.HOSTILE, Faction.ILLAGER)
                 .resp(Respiration.AIR_BREATHER)
                 .traits(Trait.INFINITE_AMMO, Trait.CHARGED_WEAPON_SKILL)
-                .primary("Charged Mirror Bow (90%)", 40)
-                .secondary("Phantom Vanish", 340)
+                .primary("Charged Mirror Bow (90%)", 18)
+                .secondary("Phantom Vanish", 160)
                 .hp(32).speed(1.08));
 
         reg(EntityTypes.PILLAGER, MobProfile.builder(Category.HOSTILE, Faction.ILLAGER)
                 .resp(Respiration.AIR_BREATHER)
                 .traits(Trait.INFINITE_AMMO, Trait.CHARGED_WEAPON_SKILL)
-                .primary("Charged Crossbow (90%)", 45)
+                .primary("Charged Crossbow (90%)", 20)
                 .hp(24).speed(1.05));
 
         reg(EntityTypes.VINDICATOR, MobProfile.builder(Category.HOSTILE, Faction.ILLAGER)
@@ -223,14 +223,14 @@ public final class MobProfileRegistry {
         reg(EntityTypes.WITCH, MobProfile.builder(Category.HOSTILE, Faction.ILLAGER)
                 .resp(Respiration.AIR_BREATHER)
                 .traits(Trait.MAGIC_RESISTANT, Trait.POISON_IMMUNE, Trait.AUTO_WITCH_BREW)
-                .primary("Harming/Poison Potion Toss", 60)
-                .secondary("Alchemical Self-Brew", 100)
+                .primary("Harming/Poison Potion Toss", 22)
+                .secondary("Alchemical Self-Brew", 80)
                 .hp(26).speed(1.0));
 
         reg(EntityTypes.SHULKER, MobProfile.builder(Category.NETHER_END, Faction.ENDER)
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.NO_DROWN_CONSTRUCT, Trait.FIRE_IMMUNE, Trait.AUTO_CROUCH_SHELL)
-                .primary("Homing Shulker Bullet", 60)
+                .primary("Homing Shulker Bullet", 28)
                 .secondary("Toggle Armored Shell", 20)
                 .hp(30).speed(0.72).armor(10).kbRes(1.0));
 
@@ -279,7 +279,7 @@ public final class MobProfileRegistry {
         reg(EntityTypes.PIGLIN, MobProfile.builder(Category.NETHER_END, Faction.NETHER)
                 .resp(Respiration.AIR_BREATHER)
                 .traits(Trait.GOLD_LOVER, Trait.OVERWORLD_ZOMBIFY, Trait.INFINITE_AMMO, Trait.CHARGED_WEAPON_SKILL)
-                .primary("Charged Gold Crossbow (90%)", 40)
+                .primary("Charged Gold Crossbow (90%)", 18)
                 .hp(16).speed(1.08).damage(4));
 
         reg(EntityTypes.PIGLIN_BRUTE, MobProfile.builder(Category.NETHER_END, Faction.NETHER)
@@ -330,8 +330,8 @@ public final class MobProfileRegistry {
                 .resp(Respiration.CONSTRUCT_NO_BREATH)
                 .traits(Trait.NO_FALL_DAMAGE, Trait.FREEZE_IMMUNE, Trait.WATER_SENSITIVE, Trait.HOT_BIOME_MELT,
                         Trait.SNOW_TRAIL, Trait.NO_DROWN_CONSTRUCT, Trait.HAS_VARIANTS)
-                .primary("Blizzard Snowball Barrage", 20)
-                .secondary("Frost Shield Burst", 60)
+                .primary("Blizzard Snowball Barrage", 8)
+                .secondary("Frost Shield Burst", 45)
                 .hp(4).speed(1.0));
 
         reg(EntityTypes.COPPER_GOLEM, MobProfile.builder(Category.PASSIVE, Faction.GOLEM)
@@ -545,8 +545,8 @@ public final class MobProfileRegistry {
                 .resp(Respiration.AMPHIBIOUS_MOIST)
                 .traits(Trait.WATER_BREATHING, Trait.FAST_SWIM, Trait.SWIM_SPEED_BOOST, Trait.AUTO_PLAY_DEAD, Trait.HAS_VARIANTS)
                 .primary("Play Dead Regeneration", 200)
-                .secondary("Aquatic Ambush Dash", 40)
-                .hp(14).speed(1.02).damage(2));
+                .secondary("Aquatic Ambush Dash", 35)
+                .hp(14).speed(0.68).damage(2));
 
         reg(EntityTypes.DOLPHIN, MobProfile.builder(Category.AQUATIC, Faction.ANIMAL)
                 .resp(Respiration.MARINE_MAMMAL)

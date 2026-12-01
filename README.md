@@ -1,15 +1,15 @@
 # VoxelShift
 
-Morph into any vanilla or modded creature, block, player skin, Chimera hybrid, or living skin-voxel swarm in Minecraft 26.2 (Fabric).
+Morph into any vanilla or modded creature, animated fluid or solid block, player skin, Chimera hybrid, or high-density living skin-voxel swarm in Minecraft 26.2 (Fabric) — 100% keybind-driven with zero extra mod item clutter.
 
 ## Key Features
 
-* **Universal Morph Studio (`M`)**: Browse creatures (adult & baby variants), blocks, rider packs, players, owned morphs, and saved combos with a centered 3D live preview, unowned filter, variant selector, size slider (`0.001x` to `256x`), and custom scale input (`0.0001x` to `1024x`).
-* **Adaptive Skin-Voxel Swarm (`Z`)**: Dissolve your skin into 464 animated 3D pixel cubes that automatically adapt into a rowing boat on water, minecart on rails, 8-legged spider on walls, lava raft on lava, ice sled on ice, or rolling orb in tight gaps.
-* **Authentic Creature Gameplay**: Scale-proportional health, reach, hitbox, and skill size; Villager profession trading and Piglin gold bartering (including self-trading); Pig/Strider saddling and stick steering; flight, swim/lava traits, faction AI, creature vision (`B`), and active skills (`Z` / `X`).
-* **Tools & Hybrids (`G` / `H` / `J` / `K`)**: Shape-swap, body-swap with synced hitboxes and damage flashes, possess mobs with UV face-mapped skin imprint, ride creatures, disguise mobs, and build custom Chimera hybrids.
-* **Survival Progression & Multiplayer**: Defaults to kill-to-unlock for creatures (unlocking adult & baby forms plus Chimera parts/skills, recorded even in Creative), includes Owned tab, Unowned filter, and locked-form guards in the radial wheel, automatically unlocks everything on multiplayer servers, and switches modes anytime via studio or `/vs mode`.
-* **Bilingual Support**: Built-in English (`en_us`) and Vietnamese (`vi_vn`).
+* **Universal Morph Studio (`M`)**: Browse creatures (adult & baby variants), solid & animated fluid blocks (Water/Lava with active fluid skills), rider packs, players, owned morphs, and saved combos with a centered 3D live preview, unowned filter, variant selector, size slider (`0.001x` to `256x`), and custom scale input (`0.0001x` to `1024x`).
+* **High-Density Skin-Voxel Swarm (`Z` / `X`)**: Dissolve your skin into 1,280 crisp 1:1 skin pixels that adapt into an authentic floating Boat on water, Minecart on rails, 8-legged Climber on walls, Lava Raft on lava, Ice Sled on ice, compact 1-block form in tight passages, or per-voxel random 3D scatter physics on high falls. Squeeze and crowd directly through real transparent pixel cutouts and model openings in doors, trapdoors, grates, bars, fences, and leaves, or fire the **Voxel Particle Accelerator (`X`)** to carve localized pockets into terrain.
+* **Bound Ranged Weapons & Ballistic Vision**: Ranged and throwing mobs automatically equip undroppable morph-bound weapons (Bow, Crossbow, Trident, Snowball, Splash Potion, Wind Charge, Egg) with 90% smart aim-assist and a live 3D predicted trajectory arc + target lock marker.
+* **Authentic Creature Gameplay & Interactions**: Auto-hopping Slimes/Magma Cubes/Rabbits/Frogs (when morphed, ridden, or disguised), smooth 3D Phantom flight/riding, scale-proportional stats and skills, Villager trading & Piglin gold bartering (including self-trading), Pig/Strider saddle steering, player-to-morphed-player milking/shearing/dyeing/stew interactions, snappier authentic skill fire rates, creature vision (`B`), and active skills (`Z` / `X`).
+* **Tools, Possession & Hybrids (`G` / `H` / `J` / `K`)**: Shape-swap, body-swap with synced hitboxes, locomotion, and damage flashes, possess mobs with alpha-safe UV face-mapped skin imprint (restoring your prior morph on exit), ride any creature, disguise mobs, and build custom Chimera hybrids.
+* **Survival Progression & Server-Safe Multiplayer**: Defaults to kill-to-unlock in singleplayer, auto-refreshes world/gamemode/local settings on every join, suppresses client-only physics overrides on unmodded servers for zero rubberbanding, and supports bilingual English (`en_us`) and Vietnamese (`vi_vn`).
 
 ## Requirements
 

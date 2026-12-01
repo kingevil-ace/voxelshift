@@ -74,13 +74,17 @@ public final class MobTraitEngine {
     }
 
     private static final Map<UUID, PlayerBioState> BIO_STATES = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> LAST_CLIENT_HOP_TICK = new ConcurrentHashMap<>();
 
     private static PlayerBioState bio(UUID uuid) {
         return BIO_STATES.computeIfAbsent(uuid, k -> new PlayerBioState());
     }
 
     public static void clearPlayerState(UUID uuid) {
-        if (uuid != null) BIO_STATES.remove(uuid);
+        if (uuid != null) {
+            BIO_STATES.remove(uuid);
+            LAST_CLIENT_HOP_TICK.remove(uuid);
+        }
     }
 
     public static void resetTransientTimers(UUID uuid) {
@@ -104,10 +108,42 @@ public final class MobTraitEngine {
     }
 
     public static void tickClientMovement(Player player, MorphData data) {
-        if (player == null || data == null || !data.hasGameplayMob() || player.getAbilities().flying) return;
+        if (player == null || data == null || !data.hasGameplayMob()) return;
         EntityType<?> type = data.resolveGameplayEntityType();
         if (type == null) return;
         Vec3 v = player.getDeltaMovement();
+
+        if (player.getAbilities().flying) {
+            if (type == EntityTypes.PHANTOM && !player.onGround()) {
+                double horiz = Math.hypot(v.x, v.z);
+                if (horiz > 0.04) {
+                    Vec3 look = player.getLookAngle().normalize();
+                    double spd = Math.max(0.42, Math.min(0.75, horiz * 1.15));
+                    double targetVy = net.minecraft.util.Mth.clamp(look.y * spd * 1.05, -0.45, 0.45);
+                    player.setDeltaMovement(
+                            net.minecraft.util.Mth.lerp(0.22, v.x, look.x * spd),
+                            net.minecraft.util.Mth.lerp(0.22, v.y, targetVy),
+                            net.minecraft.util.Mth.lerp(0.22, v.z, look.z * spd)
+                    );
+                }
+            }
+            return;
+        }
+
+        boolean isHopper = type == EntityTypes.SLIME || type == EntityTypes.MAGMA_CUBE
+                || type == EntityTypes.SULFUR_CUBE || type == EntityTypes.RABBIT || type == EntityTypes.FROG;
+        if (isHopper && player.onGround() && !player.isInWater() && !player.isShiftKeyDown()) {
+            double horiz = Math.hypot(v.x, v.z);
+            double stepDist = Math.hypot(player.getX() - player.xOld, player.getZ() - player.zOld);
+            int lastHop = LAST_CLIENT_HOP_TICK.getOrDefault(player.getUUID(), -100);
+            int minGap = (type == EntityTypes.RABBIT) ? 5 : 6;
+            if (Math.max(horiz, stepDist) > 0.030 && (player.tickCount - lastHop >= minGap || player.tickCount < lastHop)) {
+                LAST_CLIENT_HOP_TICK.put(player.getUUID(), player.tickCount);
+                double hopY = (type == EntityTypes.RABBIT) ? 0.36 : ((type == EntityTypes.FROG) ? 0.42 : 0.46);
+                player.setDeltaMovement(v.x * 1.18, hopY, v.z * 1.18);
+                v = player.getDeltaMovement();
+            }
+        }
 
         if (MorphPackRegistry.hasEffectiveTrait(data, Trait.SLOW_FALL) && !player.onGround() && v.y < -0.22) {
             player.setDeltaMovement(v.x, -0.22, v.z);
@@ -300,6 +336,12 @@ public final class MobTraitEngine {
                 player.setDeltaMovement(v.x * 1.1, bounce, v.z * 1.1);
                 player.hurtMarked = true;
                 level.playSound(null, player.blockPosition(), SoundEvents.SLIME_JUMP, SoundSource.PLAYERS, 0.7F, 1.0F);
+            } else if (player.onGround() && !player.isInWater() && ticks % 12 == 0) {
+                double movedSq = (player.getX() - player.xo) * (player.getX() - player.xo)
+                        + (player.getZ() - player.zo) * (player.getZ() - player.zo);
+                if (movedSq > 0.0025) {
+                    level.playSound(null, player.blockPosition(), SoundEvents.SLIME_JUMP, SoundSource.PLAYERS, 0.55F, 1.0F);
+                }
             }
         }
 

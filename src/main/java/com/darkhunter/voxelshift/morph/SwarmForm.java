@@ -9,7 +9,8 @@ public enum SwarmForm {
     ORB(3, "orb", "Rolling Orb", "⚪"),
     CLIMBER(4, "climber", "Spider Climber", "🕷"),
     LAVA_RAFT(5, "lava_raft", "Lava Raft", "🔥"),
-    SLED(6, "sled", "Ice Sled", "❄");
+    SLED(6, "sled", "Ice Sled", "❄"),
+    BLOCK_SQUEEZE(7, "block", "Voxel Block", "■");
 
     public final int id;
     public final String key;

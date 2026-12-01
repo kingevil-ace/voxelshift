@@ -8,6 +8,7 @@ import com.darkhunter.voxelshift.morph.MorphInteractionManager;
 import com.darkhunter.voxelshift.morph.MorphManager;
 import com.darkhunter.voxelshift.morph.MorphMode;
 import com.darkhunter.voxelshift.morph.MorphPackRegistry;
+import com.darkhunter.voxelshift.morph.PixelHoleNavigator;
 import com.darkhunter.voxelshift.morph.SwarmForm;
 import com.darkhunter.voxelshift.morph.UniversalMountManager;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -93,9 +94,6 @@ public abstract class EntityTraitsMixin {
         }
 
         if (data.mode() == MorphMode.SWARM) {
-            if (source.is(DamageTypeTags.IS_FALL)) {
-                return true;
-            }
             if (SwarmForm.fromMorphData(data) == SwarmForm.LAVA_RAFT
                     && (source.is(DamageTypeTags.IS_FIRE) || source.is(DamageTypes.LAVA) || source.is(DamageTypes.HOT_FLOOR))) {
                 return true;
@@ -144,6 +142,13 @@ public abstract class EntityTraitsMixin {
                 cir.setReturnValue(false);
                 return;
             }
+            if (PixelHoleNavigator.canPhasePixelHoles(player)) {
+                var eyePos = net.minecraft.core.BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
+                if (PixelHoleNavigator.hasPixelHoles(player.level().getBlockState(eyePos), player.level(), eyePos)) {
+                    cir.setReturnValue(false);
+                    return;
+                }
+            }
             if (data.isBlock() && data.gridSnapped()) {
                 if (!player.level().getBlockState(player.blockPosition()).isSuffocating(player.level(), player.blockPosition())) {
                     cir.setReturnValue(false);
@@ -155,6 +160,7 @@ public abstract class EntityTraitsMixin {
     @Inject(method = "makeStuckInBlock", at = @At("HEAD"), cancellable = true)
     private void voxelshift$ignoreWebAndBerrySlow(BlockState state, Vec3 multiplier, CallbackInfo ci) {
         if ((Object) this instanceof Player player) {
+            if (MorphManager.isClientPhysicsSuppressed(player)) return;
             MorphData data = MorphManager.get(player);
             if (data.mode() == MorphMode.SWARM
                     && (state.is(Blocks.COBWEB) || state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.POWDER_SNOW))) {

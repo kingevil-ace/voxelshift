@@ -730,7 +730,7 @@ public class MorphCatalogScreen extends Screen {
                 EssentialUiTheme.ACCENT_COBALT, EssentialUiTheme.ACCENT_COBALT_HI);
         graphics.text(this.font, "§lV", railX + 9, panelY + 14, 0xFFFFFFFF);
         graphics.text(this.font, "§lVOXEL", railX + 22, panelY + 11, EssentialUiTheme.TEXT_PRIMARY);
-        graphics.text(this.font, "§7v4.6" + (ClientMorphBridge.isLocalMode() ? " §bLoc" : ""), railX + 22, panelY + 20, EssentialUiTheme.TEXT_MUTED);
+        graphics.text(this.font, "§7v4.7" + (ClientMorphBridge.isLocalMode() ? " §bLoc" : ""), railX + 22, panelY + 20, EssentialUiTheme.TEXT_MUTED);
 
         for (int i = 0; i < RAIL_TABS.length && i < railTabRects.size(); i++) {
             Tab t = RAIL_TABS[i];

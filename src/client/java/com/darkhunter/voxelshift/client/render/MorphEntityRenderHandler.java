@@ -236,10 +236,10 @@ public final class MorphEntityRenderHandler {
             boolean crouching = avatar.isShiftKeyDown();
 
             float scaleNorm = Mth.clamp((float) Math.pow(Math.max(0.01F, data.morphScale()), 0.14), 0.72F, 1.32F);
-            float rawSpeed = Mth.clamp((inWater ? Math.max(effHoriz, 0.08F) : effHoriz) * 4.5F / scaleNorm, 0.0F, 1.0F);
-            walkSpeed = Mth.lerp(0.38F, walkSpeed, rawSpeed);
+            float rawSpeed = Mth.clamp((inWater ? Math.max(effHoriz, 0.06F) : effHoriz) * 4.0F / scaleNorm, 0.0F, 1.0F);
+            walkSpeed = Mth.lerp(0.40F, walkSpeed, rawSpeed);
             if (walkSpeed > 0.004F) {
-                walkPos += walkSpeed * 0.85F;
+                walkPos += walkSpeed;
             }
 
             if (!onGround) {
@@ -534,6 +534,9 @@ public final class MorphEntityRenderHandler {
     }
 
     private static void extractBlockRenderData(MorphRenderStateAccess acc, BlockState blockState, ClientLevel level, BlockPos pos) {
+        if (!blockState.getFluidState().isEmpty()) {
+            return;
+        }
         if (blockState.getRenderShape() == RenderShape.MODEL) {
             MovingBlockRenderState mb = new MovingBlockRenderState();
             mb.randomSeedPos = pos;
@@ -1019,9 +1022,14 @@ public final class MorphEntityRenderHandler {
                         ? AbstractIllager.IllagerArmPose.CROSSBOW_CHARGE
                         : AbstractIllager.IllagerArmPose.CROSSBOW_HOLD;
             } else if (type == EntityTypes.ILLUSIONER) {
-                ill.armPose = (!localCharging && tr.skillAnimTicks > 0)
-                        ? AbstractIllager.IllagerArmPose.SPELLCASTING
-                        : AbstractIllager.IllagerArmPose.BOW_AND_ARROW;
+                boolean drawingBow = localCharging || (avatar.isUsingItem() && avatar.getMainHandItem().is(Items.BOW));
+                ill.armPose = drawingBow
+                        ? AbstractIllager.IllagerArmPose.BOW_AND_ARROW
+                        : (tr.skillAnimTicks > 0 ? AbstractIllager.IllagerArmPose.SPELLCASTING : AbstractIllager.IllagerArmPose.CROSSED);
+                if (!drawingBow) {
+                    ill.rightHandItemState.clear();
+                    ill.leftHandItemState.clear();
+                }
             } else if (type == EntityTypes.VINDICATOR) {
                 ill.armPose = (tr.attackTicks > 0 || tr.skillAnimTicks > 0 || avatar.isSprinting())
                         ? AbstractIllager.IllagerArmPose.ATTACKING
@@ -1087,7 +1095,7 @@ public final class MorphEntityRenderHandler {
 
     private static ItemStack resolveDefaultSignatureWeapon(EntityType<?> type, net.minecraft.world.level.Level level) {
         if (type == EntityTypes.SKELETON || type == EntityTypes.STRAY || type == EntityTypes.BOGGED
-                || type == EntityTypes.PARCHED || type == EntityTypes.ILLUSIONER) {
+                || type == EntityTypes.PARCHED) {
             return new ItemStack(Items.BOW);
         }
         if (type == EntityTypes.PILLAGER || type == EntityTypes.PIGLIN) {
@@ -1266,7 +1274,7 @@ public final class MorphEntityRenderHandler {
             }
         }
 
-        if (renderVoxels && !(acc.voxelshift$isLocalFirstPerson() && !anim.isTransitioning(now) && data.isBlock())) {
+        if (renderVoxels && !(acc.voxelshift$isLocalFirstPerson() && (data.isBlock() || data.isParticleOnly()))) {
             Minecraft mc = Minecraft.getInstance();
             Entity dummy = null;
             MorphData mobSource = data.isMob() ? data : (anim.previousData.isMob() ? anim.previousData : null);
@@ -1281,6 +1289,7 @@ public final class MorphEntityRenderHandler {
                     acc.voxelshift$getArmorPalette(),
                     mc.level,
                     acc.voxelshift$getBlockPos(),
+                    state.x, state.y, state.z,
                     dummy,
                     acc.voxelshift$getMobRenderState(),
                     acc.voxelshift$getVelX(), acc.voxelshift$getVelY(), acc.voxelshift$getVelZ(),
@@ -1364,33 +1373,29 @@ public final class MorphEntityRenderHandler {
             special.submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, state.outlineColor);
             poseStack.translate(0.5, 0.0, 0.5);
         } else {
-
             BlockState bs = blockData.blockState();
-            int rgb = 0x3F76E4;
-            int alpha = 210;
             if (bs.getFluidState().is(FluidTags.LAVA)) {
-                rgb = 0xEA5C0F;
-                alpha = 245;
+                VoxelCubeBatchRenderer.submitFluidCube(poseStack, collector, true, state.lightCoords, state.ageInTicks);
             } else if (bs.getFluidState().is(FluidTags.WATER)) {
-                rgb = 0x3F76E4;
-                alpha = 185;
+                VoxelCubeBatchRenderer.submitFluidCube(poseStack, collector, false, state.lightCoords, state.ageInTicks);
             } else {
+                int rgb = 0x3F76E4;
                 try {
                     Minecraft mc = Minecraft.getInstance();
                     int mapCol = bs.getMapColor(mc.level, acc.voxelshift$getBlockPos()).col;
                     if (mapCol != 0) rgb = mapCol;
                 } catch (Throwable ignored) {}
+                VoxelCubeBatchRenderer.RenderVoxel rv = new VoxelCubeBatchRenderer.RenderVoxel();
+                rv.x = 0.0F;
+                rv.y = 0.50F;
+                rv.z = 0.0F;
+                rv.halfSize = 0.498F;
+                rv.r = (rgb >>> 16) & 0xFF;
+                rv.g = (rgb >>> 8) & 0xFF;
+                rv.b = rgb & 0xFF;
+                rv.a = 220;
+                VoxelCubeBatchRenderer.submitBatch(poseStack, collector, Collections.singletonList(rv), state.lightCoords);
             }
-            VoxelCubeBatchRenderer.RenderVoxel rv = new VoxelCubeBatchRenderer.RenderVoxel();
-            rv.x = 0.0F;
-            rv.y = 0.50F;
-            rv.z = 0.0F;
-            rv.halfSize = 0.498F;
-            rv.r = (rgb >>> 16) & 0xFF;
-            rv.g = (rgb >>> 8) & 0xFF;
-            rv.b = rgb & 0xFF;
-            rv.a = alpha;
-            VoxelCubeBatchRenderer.submitBatch(poseStack, collector, Collections.singletonList(rv), state.lightCoords);
         }
 
         if (state.hasRedOverlay) {

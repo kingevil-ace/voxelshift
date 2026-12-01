@@ -120,7 +120,7 @@ public final class SwarmAdaptationEngine {
     private static boolean hasSolidWallAt(Level level, double x, double y, double z) {
         BlockPos bp = BlockPos.containing(x, y, z);
         BlockState st = level.getBlockState(bp);
-        if (st.isAir() || BaseRailBlock.isRail(st)) return false;
+        if (st.isAir() || BaseRailBlock.isRail(st) || PixelHoleNavigator.hasPixelHoles(st, level, bp)) return false;
         VoxelShape shape = st.getCollisionShape(level, bp);
         if (shape.isEmpty()) return false;
         AABB b = shape.bounds().move(bp);
@@ -183,8 +183,13 @@ public final class SwarmAdaptationEngine {
             return SwarmForm.CLIMBER;
         }
 
-        boolean lowCeiling = !level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty();
-        if (lowCeiling || (player.onGround() && player.isShiftKeyDown())) {
+        BlockState aboveState = level.getBlockState(feet.above());
+        boolean lowCeiling = !aboveState.getCollisionShape(level, feet.above()).isEmpty()
+                && !PixelHoleNavigator.hasPixelHoles(aboveState, level, feet.above());
+        if (lowCeiling) {
+            return SwarmForm.BLOCK_SQUEEZE;
+        }
+        if (player.onGround() && player.isShiftKeyDown()) {
             return SwarmForm.ORB;
         }
 
@@ -262,8 +267,8 @@ public final class SwarmAdaptationEngine {
             double vy = player.getDeltaMovement().y;
             if (vy < ft.minAirVelY) ft.minAirVelY = vy;
         } else if (onGround && !ft.wasOnGround) {
-            if (ft.peakFallDistance >= 2.2 || ft.minAirVelY < -0.45) {
-                float intensity = Mth.clamp((float) Math.max(ft.peakFallDistance / 4.5, -ft.minAirVelY * 1.4), 0.7F, 1.8F);
+            if (ft.peakFallDistance >= 4.0) {
+                float intensity = Mth.clamp((float) (ft.peakFallDistance / 4.5), 0.85F, 2.0F);
                 cur = triggerShatterInternal(player, cur, intensity, false);
             }
             ft.peakFallDistance = 0.0;
@@ -301,34 +306,35 @@ public final class SwarmAdaptationEngine {
                 double surfY = findFluidSurfaceY(level, player, FluidTags.WATER);
                 if (!Double.isNaN(surfY) || player.isInWater()) {
                     double targetVy = vel.y;
-                    boolean jumpingOut = vel.y > 0.25;
-                    if (!jumpingOut && !player.isShiftKeyDown()) {
+                    boolean jumpingOut = vel.y > 0.28;
+                    if (!jumpingOut) {
                         if (!Double.isNaN(surfY)) {
-
-                            double rideY = surfY + 0.02;
+                            double rideY = surfY + 0.04;
                             double err = rideY - player.getY();
-                            if (err > 0.05) {
-                                targetVy = Mth.clamp(err * 0.36, 0.03, 0.18);
-                            } else if (err < -0.08) {
-                                targetVy = Math.max(vel.y, -0.06);
+                            if (err > 0.03) {
+                                targetVy = Mth.clamp(err * 0.45, 0.04, 0.24);
+                            } else if (err < -0.06) {
+                                targetVy = Math.max(vel.y, -0.05);
                             } else if (vel.y < 0.0) {
                                 targetVy = 0.0;
                             }
                         } else if (player.isInWater()) {
-                            targetVy = Math.max(vel.y, 0.10);
+                            targetVy = Math.max(vel.y, 0.16);
                         }
                     }
 
                     double vx = vel.x;
                     double vz = vel.z;
                     double horiz = Math.hypot(vx, vz);
-                    if (horiz > 0.015 && !player.horizontalCollision) {
-                        double desired = Math.min(0.36, Math.max(horiz * 1.12, 0.22));
+                    if (player.isShiftKeyDown()) {
+                        vx *= 0.72;
+                        vz *= 0.72;
+                    } else if (horiz > 0.015 && !player.horizontalCollision) {
+                        double desired = Math.min(0.40, Math.max(horiz * 1.14, 0.25));
                         double smooth = Mth.lerp(0.32, horiz, desired);
                         vx = (vx / horiz) * smooth;
                         vz = (vz / horiz) * smooth;
-                    } else if (player.horizontalCollision && horiz > 0.01 && !player.isShiftKeyDown()) {
-
+                    } else if (player.horizontalCollision && horiz > 0.01) {
                         targetVy = Math.max(targetVy, 0.28);
                     }
                     player.setDeltaMovement(vx, targetVy, vz);
@@ -418,26 +424,29 @@ public final class SwarmAdaptationEngine {
                 double surfY = findFluidSurfaceY(level, player, FluidTags.LAVA);
                 if (!Double.isNaN(surfY) || player.isInLava()) {
                     double targetVy = vel.y;
-                    boolean jumpingOut = vel.y > 0.25;
-                    if (!jumpingOut && !player.isShiftKeyDown()) {
+                    boolean jumpingOut = vel.y > 0.28;
+                    if (!jumpingOut) {
                         if (!Double.isNaN(surfY)) {
-                            double rideY = surfY + 0.04;
+                            double rideY = surfY + 0.05;
                             double err = rideY - player.getY();
-                            if (err > 0.05) {
-                                targetVy = Mth.clamp(err * 0.36, 0.03, 0.18);
-                            } else if (err < -0.08) {
+                            if (err > 0.03) {
+                                targetVy = Mth.clamp(err * 0.45, 0.04, 0.24);
+                            } else if (err < -0.06) {
                                 targetVy = Math.max(vel.y, -0.05);
                             } else if (vel.y < 0.0) {
                                 targetVy = 0.0;
                             }
                         } else if (player.isInLava()) {
-                            targetVy = Math.max(vel.y, 0.12);
+                            targetVy = Math.max(vel.y, 0.16);
                         }
                     }
                     double horiz = Math.hypot(vel.x, vel.z);
                     double vx = vel.x, vz = vel.z;
-                    if (horiz > 0.015 && !player.horizontalCollision) {
-                        double desired = Math.min(0.32, Math.max(horiz * 1.12, 0.20));
+                    if (player.isShiftKeyDown()) {
+                        vx *= 0.72;
+                        vz *= 0.72;
+                    } else if (horiz > 0.015 && !player.horizontalCollision) {
+                        double desired = Math.min(0.34, Math.max(horiz * 1.12, 0.22));
                         double smooth = Mth.lerp(0.30, horiz, desired);
                         vx = (vx / horiz) * smooth;
                         vz = (vz / horiz) * smooth;
@@ -466,7 +475,7 @@ public final class SwarmAdaptationEngine {
                     }
                 }
             }
-            case ORB -> {
+            case ORB, BLOCK_SQUEEZE -> {
                 if (player.onGround()) {
                     double horiz = Math.hypot(vel.x, vel.z);
                     if (horiz > 0.015 && !player.horizontalCollision) {
@@ -502,6 +511,78 @@ public final class SwarmAdaptationEngine {
         };
     }
 
+    public static boolean fireVoxelAccelerator(ServerPlayer player) {
+        if (player == null) return false;
+        MorphData cur = MorphManager.get(player.getUUID(), false);
+        if (cur.mode() != MorphMode.SWARM) return false;
+        if (cur.secondaryCooldownTicks() > 0) {
+            float sec = cur.secondaryCooldownTicks() / 20.0F;
+            player.sendOverlayMessage(Component.translatable("voxelshift.msg.accelerator_cd",
+                    String.format(java.util.Locale.US, "%.1f", sec)));
+            return false;
+        }
+        ServerLevel level = player.level();
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle().normalize();
+        double maxRange = 42.0 * MobSkillExecutor.scaleRangeMult(cur);
+        Vec3 end = eye.add(look.scale(maxRange));
+        net.minecraft.world.phys.BlockHitResult hit = level.clip(new net.minecraft.world.level.ClipContext(
+                eye, end, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+        Vec3 impact = hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? hit.getLocation() : end;
+
+        Vec3 delta = impact.subtract(eye);
+        double dist = delta.length();
+        int steps = Math.max(8, Math.min(72, (int) (dist * 2.2)));
+        for (int i = 1; i <= steps; i++) {
+            double f = i / (double) steps;
+            Vec3 p = eye.add(delta.scale(f));
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 2, 0.08, 0.08, 0.08, 0.02);
+            if (i % 2 == 0) {
+                level.sendParticles(ParticleTypes.END_ROD, p.x, p.y, p.z, 1, 0.04, 0.04, 0.04, 0.01);
+            }
+        }
+
+        int carved = 0;
+        if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+            BlockPos center = hit.getBlockPos();
+            double radius = Mth.clamp(1.65 * MobSkillExecutor.scaleRangeMult(cur), 1.35, 3.6);
+            int rCeil = (int) Math.ceil(radius);
+            for (BlockPos bp : BlockPos.betweenClosed(
+                    center.offset(-rCeil, -rCeil, -rCeil),
+                    center.offset(rCeil, rCeil, rCeil))) {
+                double d = Math.sqrt(bp.distSqr(center));
+                if (d > radius + 0.15) continue;
+                BlockState st = level.getBlockState(bp);
+                if (st.isAir() || !st.getFluidState().isEmpty()) continue;
+                float hard = st.getDestroySpeed(level, bp);
+                if (hard < 0.0F || hard >= 45.0F) continue;
+                if (d > radius * 0.68 && level.getRandom().nextFloat() < 0.40F) continue;
+                level.destroyBlock(bp, true, player);
+                carved++;
+            }
+            level.sendParticles(ParticleTypes.EXPLOSION, impact.x, impact.y, impact.z, 2, 0.4, 0.4, 0.4, 0.04);
+        }
+
+        float dmg = 9.0F * MobSkillExecutor.scaleDamageMult(cur);
+        AABB dmgBox = new AABB(impact, impact).inflate(2.6 * MobSkillExecutor.scaleRangeMult(cur));
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, dmgBox,
+                en -> en != player && en.isAlive() && !CompanionManager.isOwnedBy(en, player.getUUID()))) {
+            e.hurtServer(level, level.damageSources().playerAttack(player), dmg);
+            Vec3 away = e.position().subtract(impact);
+            Vec3 push = (away.lengthSqr() > 0.01 ? away.normalize() : look).scale(0.95);
+            e.setDeltaMovement(push.x, 0.42, push.z);
+            e.hurtMarked = true;
+        }
+
+        EntityDisguiseManager.broadcastPixelTransfer(level, player.getUUID(), eye, impact, false, 480);
+        level.playSound(null, player.blockPosition(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 0.75F, 1.55F);
+        level.playSound(null, BlockPos.containing(impact), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 1.1F, 1.25F);
+        MorphManager.updateCooldowns(player, cur.primaryCooldownTicks(), 28);
+        player.sendOverlayMessage(Component.translatable("voxelshift.msg.accelerator_fired", carved));
+        return true;
+    }
+
     public static boolean triggerManualShatter(ServerPlayer player) {
         if (player == null) return false;
         MorphData cur = MorphManager.get(player.getUUID(), false);
@@ -518,7 +599,6 @@ public final class SwarmAdaptationEngine {
             return cur;
         }
         ft.lastShatterTick = now;
-        player.fallDistance = 0.0F;
 
         MorphData updated = cur.withCooldowns(cur.primaryCooldownTicks(), SHATTER_ANIM_TICKS);
         MorphManager.setRawServerState(player.getUUID(), updated);

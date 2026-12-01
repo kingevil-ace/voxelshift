@@ -305,7 +305,10 @@ public final class EntityDisguiseRenderHandler {
         if (Math.abs(disguiseScale - 1.0F) > 0.01F) {
             poseStack.scale(disguiseScale, disguiseScale, disguiseScale);
         }
-        if (blockState.getRenderShape() == RenderShape.MODEL) {
+        if (!blockState.getFluidState().isEmpty()) {
+            VoxelCubeBatchRenderer.submitFluidCube(poseStack, collector,
+                    blockState.getFluidState().is(net.minecraft.tags.FluidTags.LAVA), state.lightCoords, state.ageInTicks);
+        } else if (blockState.getRenderShape() == RenderShape.MODEL) {
             MovingBlockRenderState mb = new MovingBlockRenderState();
             mb.randomSeedPos = safePos;
             mb.blockPos = safePos;

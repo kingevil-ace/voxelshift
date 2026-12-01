@@ -9,6 +9,7 @@ import com.darkhunter.voxelshift.client.gui.MorphRadialScreen;
 import com.darkhunter.voxelshift.client.gui.ToolWheelScreen;
 import com.darkhunter.voxelshift.client.network.ClientMorphBridge;
 import com.darkhunter.voxelshift.client.network.LocalPeerSync;
+import com.darkhunter.voxelshift.client.render.BlockPixelHoleScanner;
 import com.darkhunter.voxelshift.client.render.BlockVoxelSampler;
 import com.darkhunter.voxelshift.client.render.EntityDisguiseRenderHandler;
 import com.darkhunter.voxelshift.client.render.MobVoxelSampler;
@@ -21,7 +22,6 @@ import com.darkhunter.voxelshift.client.render.VoxelTransferEffectRenderer;
 import com.darkhunter.voxelshift.client.vision.CreatureVisionManager;
 import com.darkhunter.voxelshift.client.vision.CreatureVisionOverlay;
 import com.darkhunter.voxelshift.config.VoxelShiftConfig;
-import com.darkhunter.voxelshift.item.VoxelShiftItems;
 import com.darkhunter.voxelshift.morph.EntityDisguiseData;
 import com.darkhunter.voxelshift.morph.EntityDisguiseManager;
 import com.darkhunter.voxelshift.morph.EntityTargetHelper;
@@ -31,6 +31,7 @@ import com.darkhunter.voxelshift.morph.MorphData;
 import com.darkhunter.voxelshift.morph.MorphManager;
 import com.darkhunter.voxelshift.morph.MorphMode;
 import com.darkhunter.voxelshift.morph.MorphPackRegistry;
+import com.darkhunter.voxelshift.morph.PixelHoleNavigator;
 import com.darkhunter.voxelshift.morph.SwarmAdaptationEngine;
 import com.darkhunter.voxelshift.network.EntityDisguiseSyncPayload;
 import com.darkhunter.voxelshift.network.MorphActionPayload;
@@ -42,10 +43,6 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.event.player.UseEntityCallback;
-import net.fabricmc.fabric.api.event.player.UseItemCallback;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -114,6 +111,8 @@ public class VoxelShiftClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        MorphManager.setClientLocalModeChecker(ClientMorphBridge::isLocalMode);
+        PixelHoleNavigator.setClientHoleScanner(BlockPixelHoleScanner::hasTransparentPixelHoles);
         keyPrimarySkill = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.voxelshift.primary_skill", GLFW.GLFW_KEY_Z, CATEGORY));
         keySecondarySkill = KeyMappingHelper.registerKeyMapping(new KeyMapping(
@@ -190,50 +189,8 @@ public class VoxelShiftClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(VoxelTransferEffectPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> VoxelTransferEffectRenderer.onPayload(payload)));
 
-        UseItemCallback.EVENT.register((player, world, hand) -> {
-            if (world.isClientSide() && hand == InteractionHand.MAIN_HAND) {
-                ItemStack held = player.getItemInHand(hand);
-                Minecraft mc = Minecraft.getInstance();
-                if (held.is(VoxelShiftItems.DISGUISE_BRUSH) && !player.isShiftKeyDown() && mc.player == player) {
-                    LivingEntity hitMob = EntityTargetHelper.findLookTarget(player, EntityTargetHelper.DEFAULT_TOOL_RANGE, false);
-                    if (hitMob == null) {
-                        if (mc.gui != null) mc.gui.setScreen(MorphCatalogScreen.forDisguiseBrush());
-                        return InteractionResult.SUCCESS;
-                    }
-                }
-            }
-            return InteractionResult.PASS;
-        });
-
-        UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-            LivingEntity target = EntityTargetHelper.unwrapLiving(entity);
-            if (world.isClientSide() && hand == InteractionHand.MAIN_HAND && ClientMorphBridge.isLocalMode()
-                    && target != null) {
-                ItemStack held = player.getItemInHand(hand);
-                if (held.is(VoxelShiftItems.POLYMORPH_WAND)) {
-                    ClientMorphBridge.performLocalSkinSwap(target);
-                    return InteractionResult.SUCCESS;
-                }
-                if (held.is(VoxelShiftItems.DISGUISE_BRUSH) && !(target instanceof Player)) {
-                    if (player.isShiftKeyDown()) {
-                        EntityDisguiseManager.setClientDisguise(target.getUUID(), EntityDisguiseData.NONE);
-                        player.sendOverlayMessage(Component.literal("§7[LOCAL] 🎭 Cleared disguise on " + target.getName().getString()));
-                    } else {
-                        EntityDisguiseData preset = ClientMorphBridge.getLocalBrushPreset();
-                        if (!preset.isActive()) {
-                            preset = EntityDisguiseData.fromPlayerMorph(MorphManager.getClient(player.getUUID()), player.getGameProfile().name());
-                        }
-                        EntityDisguiseManager.setClientDisguise(target.getUUID(), preset);
-                        player.sendOverlayMessage(Component.literal("§b[LOCAL] 🎭 Disguised " + target.getName().getString() + " → " + preset.describe()));
-                    }
-                    return InteractionResult.SUCCESS;
-                }
-            }
-            return InteractionResult.PASS;
-        });
-
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-            ClientMorphBridge.resetSessionFlags();
+            ClientMorphBridge.onWorldJoin(client);
             LocalPeerSync.startForCurrentServer(client);
         });
 
@@ -251,6 +208,7 @@ public class VoxelShiftClient implements ClientModInitializer {
             SkinImprintTextureBuilder.clearCache();
             SkinVoxelSampler.clearCache();
             BlockVoxelSampler.clearCache();
+            BlockPixelHoleScanner.clearCache();
             MobVoxelSampler.clearCache();
         });
 
@@ -258,7 +216,10 @@ public class VoxelShiftClient implements ClientModInitializer {
         HudElementRegistry.addLast(VoxelShiftMod.id("morph_hud"), MorphHudOverlay::render);
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
 
-        if ("1".equals(System.getenv("VOXELSHIFT_AUTOTEST"))) {
+        String autoTest = System.getenv("VOXELSHIFT_AUTOTEST");
+        if ("47".equals(autoTest)) {
+            com.darkhunter.voxelshift.client.test.VoxelShift47Tester.register();
+        } else if ("1".equals(autoTest)) {
             com.darkhunter.voxelshift.client.test.VoxelShiftAutoTester.register();
         }
     }

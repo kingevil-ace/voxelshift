@@ -42,69 +42,74 @@ public final class SwarmShapeTemplates {
             case CLIMBER -> buildClimber();
             case LAVA_RAFT -> buildLavaRaft();
             case SLED -> buildSled();
+            case BLOCK_SQUEEZE -> buildBlockSqueeze();
             default -> buildOrb();
         };
         return finalizeTemplate(raw, SkinVoxelSampler.TARGET_VOXEL_COUNT);
     }
 
-    private static List<TemplatePoint> buildBoat() {
-        List<TemplatePoint> pts = new ArrayList<>(480);
+    private static List<TemplatePoint> buildBlockSqueeze() {
+        List<TemplatePoint> pts = new ArrayList<>(1350);
+        List<float[]> shell = SkinVoxelSampler.generateCubeShellCoords(
+                SkinVoxelSampler.TARGET_VOXEL_COUNT, -0.43F, 0.02F, -0.43F, 0.43F, 0.88F, 0.43F);
+        for (float[] c : shell) {
+            add(pts, c[0], c[1], c[2], 0.056F, PART_BODY);
+        }
+        return pts;
+    }
 
-        for (int iz = -6; iz <= 6; iz++) {
-            float z = iz * 0.115F;
-            float halfW = boatHalfWidth(z) - 0.11F;
-            int cols = Math.max(2, (int) (halfW * 2 / 0.115F));
+    private static List<TemplatePoint> buildBoat() {
+        List<TemplatePoint> pts = new ArrayList<>(1320);
+
+        for (int iz = -10; iz <= 10; iz++) {
+            float z = iz * 0.075F;
+            float halfW = boatHalfWidth(z) - 0.06F;
+            int cols = Math.max(4, (int) (halfW * 2 / 0.075F));
             for (int ix = 0; ix < cols; ix++) {
                 float fx = cols == 1 ? 0.0F : ((ix / (float) (cols - 1)) * 2.0F - 1.0F);
-                add(pts, fx * halfW, 0.09F, z, 0.090F, PART_BODY);
+                add(pts, fx * halfW, 0.07F, z, 0.068F, PART_BODY);
             }
         }
 
-        for (int row = 0; row < 3; row++) {
-            float y = 0.21F + row * 0.13F;
-            float flare = 1.0F + row * 0.07F;
-            for (int iz = -6; iz <= 6; iz++) {
-                float z = iz * 0.115F;
+        for (int row = 0; row < 5; row++) {
+            float y = 0.14F + row * 0.095F;
+            float flare = 1.0F + row * 0.032F;
+            for (int iz = -10; iz <= 10; iz++) {
+                float z = iz * 0.075F;
                 float hw = boatHalfWidth(z) * flare;
-                add(pts, -hw, y, z, 0.092F, PART_BODY);
-                add(pts, hw, y, z, 0.092F, PART_BODY);
+                add(pts, -hw, y, z, 0.070F, PART_BODY);
+                add(pts, hw, y, z, 0.070F, PART_BODY);
+                if (row == 4) {
+                    add(pts, -(hw - 0.06F), y + 0.02F, z, 0.066F, PART_BODY);
+                    add(pts, (hw - 0.06F), y + 0.02F, z, 0.066F, PART_BODY);
+                }
             }
-            float sternW = boatHalfWidth(-0.69F) * flare;
-            float bowW = boatHalfWidth(0.69F) * flare;
-            for (int ix = -3; ix <= 3; ix++) {
-                add(pts, (ix / 3.0F) * sternW, y, -0.71F, 0.092F, PART_BODY);
-                add(pts, (ix / 3.0F) * bowW, y, 0.72F, 0.092F, PART_BODY);
+            float sternW = boatHalfWidth(-0.75F) * flare;
+            float bowW = boatHalfWidth(0.75F) * flare;
+            for (int ix = -6; ix <= 6; ix++) {
+                add(pts, (ix / 6.0F) * sternW, y, -0.76F, 0.070F, PART_BODY);
+                add(pts, (ix / 6.0F) * bowW, y, 0.77F, 0.070F, PART_BODY);
             }
         }
 
-        for (int iz = -6; iz <= 6; iz++) {
-            float z = iz * 0.115F;
-            float hw = boatHalfWidth(z) * 1.15F;
-            add(pts, -hw, 0.56F, z, 0.092F, PART_BODY);
-            add(pts, hw, 0.56F, z, 0.092F, PART_BODY);
-        }
-        for (int ix = -4; ix <= 4; ix++) {
-            add(pts, (ix / 4.0F) * 0.52F, 0.56F, -0.73F, 0.092F, PART_BODY);
-            add(pts, (ix / 4.0F) * 0.46F, 0.56F, 0.74F, 0.092F, PART_BODY);
-        }
-        for (int ix = -3; ix <= 3; ix++) {
-            add(pts, ix * 0.13F, 0.34F, -0.05F, 0.088F, PART_BODY);
+        for (int ix = -5; ix <= 5; ix++) {
+            add(pts, ix * 0.088F, 0.28F, -0.18F, 0.066F, PART_BODY);
+            add(pts, ix * 0.088F, 0.28F, -0.08F, 0.066F, PART_BODY);
+            add(pts, ix * 0.082F, 0.28F, 0.34F, 0.066F, PART_BODY);
         }
 
         for (int side = -1; side <= 1; side += 2) {
             int tag = side > 0 ? PART_LEFT : PART_RIGHT;
-
-            for (int k = 0; k < 10; k++) {
-                float t = k / 9.0F;
-                float ox = side * (0.36F + t * 0.78F);
-                float oy = 0.62F - t * 0.34F;
-                float oz = 0.08F;
-                add(pts, ox, oy, oz, 0.072F, tag);
+            for (int k = 0; k < 14; k++) {
+                float t = k / 13.0F;
+                float ox = side * (0.42F + t * 0.84F);
+                float oy = 0.56F - t * 0.34F;
+                float oz = 0.06F;
+                add(pts, ox, oy, oz, 0.056F, tag);
             }
-
-            for (int b = 0; b < 3; b++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    add(pts, side * (1.14F + b * 0.085F), 0.27F - b * 0.055F, 0.08F + dz * 0.075F, 0.078F, tag);
+            for (int b = 0; b < 4; b++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    add(pts, side * (1.26F + b * 0.065F), 0.22F - b * 0.042F, 0.06F + dz * 0.052F, 0.058F, tag);
                 }
             }
         }
@@ -113,9 +118,9 @@ public final class SwarmShapeTemplates {
 
     private static float boatHalfWidth(float z) {
         float absZ = Math.abs(z);
-        if (absZ > 0.58F) return 0.44F;
-        if (absZ > 0.44F) return 0.51F;
-        return 0.56F;
+        if (absZ > 0.66F) return 0.44F;
+        if (absZ > 0.52F) return 0.54F;
+        return 0.60F;
     }
 
     private static List<TemplatePoint> buildMinecart() {

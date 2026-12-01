@@ -44,6 +44,8 @@ import java.util.Random;
 public final class ClientMorphBridge {
     private static final Random RNG = new Random();
     private static boolean announcedLocalModeThisSession = false;
+    private static boolean pendingWorldModeSync = false;
+    private static Boolean lastSingleplayerCreative = null;
     private static MorphData previousLocalForm = null;
     private static EntityDisguiseData localBrushPreset = EntityDisguiseData.NONE;
 
@@ -179,6 +181,54 @@ public final class ClientMorphBridge {
 
     public static void resetSessionFlags() {
         announcedLocalModeThisSession = false;
+        pendingWorldModeSync = false;
+        lastSingleplayerCreative = null;
+    }
+
+    public static void onWorldJoin(Minecraft mc) {
+        announcedLocalModeThisSession = false;
+        lastSingleplayerCreative = null;
+        pendingWorldModeSync = true;
+        VoxelShiftConfig cfg = VoxelShiftConfig.get();
+        if (cfg.forceLocalOnlyMode) {
+            cfg.forceLocalOnlyMode = false;
+            VoxelShiftConfig.save();
+        }
+        if (mc != null && mc.player != null) {
+            syncModeWithCurrentWorld(mc);
+        }
+    }
+
+    private static void syncModeWithCurrentWorld(Minecraft mc) {
+        if (mc == null || mc.player == null) return;
+        boolean mp = com.darkhunter.voxelshift.client.gui.MorphCatalogScreen.isMultiplayerServerClient(mc);
+        VoxelShiftConfig cfg = VoxelShiftConfig.get();
+        if (pendingWorldModeSync) {
+            pendingWorldModeSync = false;
+            if (!mp) {
+                boolean isCre = mc.player.isCreative();
+                lastSingleplayerCreative = isCre;
+                boolean wantSurvival = !isCre;
+                if (cfg.survivalUnlockMode != wantSurvival) {
+                    cfg.survivalUnlockMode = wantSurvival;
+                    VoxelShiftConfig.save();
+                }
+            }
+            return;
+        }
+        if (!mp) {
+            boolean isCre = mc.player.isCreative();
+            if (lastSingleplayerCreative != null && lastSingleplayerCreative != isCre) {
+                lastSingleplayerCreative = isCre;
+                boolean wantSurvival = !isCre;
+                if (cfg.survivalUnlockMode != wantSurvival) {
+                    cfg.survivalUnlockMode = wantSurvival;
+                    VoxelShiftConfig.save();
+                }
+            } else if (lastSingleplayerCreative == null) {
+                lastSingleplayerCreative = isCre;
+            }
+        }
     }
 
     public static boolean serverSupportsVoxelShift() {
@@ -220,10 +270,15 @@ public final class ClientMorphBridge {
     }
 
     public static void tickLocalMode(Minecraft mc) {
-        if (mc == null || mc.player == null || !isLocalMode()) return;
+        if (mc == null || mc.player == null) return;
+        syncModeWithCurrentWorld(mc);
+        if (!isLocalMode()) return;
         MorphData cur = MorphManager.getClient(mc.player.getUUID());
         if (cur.mode() == MorphMode.SWARM && !cur.specialToggle()) {
             SwarmForm auto = SwarmAdaptationEngine.detectEnvironmentForm(mc.player);
+            if (auto == SwarmForm.CLIMBER || auto == SwarmForm.ORB) {
+                auto = SwarmForm.HUMANOID;
+            }
             if (auto.id != cur.variantIndex()) {
                 cur = cur.withVariant(auto.id);
                 MorphManager.setClientState(mc.player.getUUID(), cur);

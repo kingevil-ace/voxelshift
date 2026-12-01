@@ -33,6 +33,104 @@ public final class MorphInteractionManager {
     private static final Map<UUID, Integer> ACTIVE_CARRIES = new ConcurrentHashMap<>();
     private static final Map<Integer, ThrownRecord> THROWN_ENTITIES = new ConcurrentHashMap<>();
 
+    private static final Map<UUID, Long> INTERACT_COOLDOWN = new ConcurrentHashMap<>();
+
+    public static boolean tryInteractWithMorphedPlayer(ServerPlayer actor, ServerPlayer target, net.minecraft.world.item.ItemStack held) {
+        if (actor == null || target == null || actor == target || held == null || held.isEmpty()) return false;
+        MorphData tData = MorphManager.get(target.getUUID(), false);
+        if (!tData.hasGameplayMob()) return false;
+        EntityType<?> species = tData.resolveGameplayEntityType();
+        if (species == null) return false;
+        ServerLevel level = target.level();
+        long now = level.getGameTime();
+
+        if ((species == EntityTypes.COW || species == EntityTypes.MOOSHROOM || species == EntityTypes.GOAT)
+                && held.is(net.minecraft.world.item.Items.BUCKET)) {
+            if (!actor.isCreative()) held.shrink(1);
+            net.minecraft.world.item.ItemStack milk = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.MILK_BUCKET);
+            if (!actor.getInventory().add(milk)) actor.drop(milk, false);
+            level.playSound(null, target.blockPosition(),
+                    species == EntityTypes.GOAT ? SoundEvents.GOAT_MILK : SoundEvents.COW_MILK,
+                    SoundSource.PLAYERS, 1.0F, 1.0F);
+            actor.sendOverlayMessage(Component.translatable("voxelshift.msg.interacted_milk", target.getScoreboardName()));
+            target.sendOverlayMessage(Component.translatable("voxelshift.msg.got_milked", actor.getScoreboardName()));
+            return true;
+        }
+
+        if (species == EntityTypes.MOOSHROOM && held.is(net.minecraft.world.item.Items.BOWL)) {
+            if (!actor.isCreative()) held.shrink(1);
+            net.minecraft.world.item.ItemStack stew = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.MUSHROOM_STEW);
+            if (!actor.getInventory().add(stew)) actor.drop(stew, false);
+            level.playSound(null, target.blockPosition(), SoundEvents.MOOSHROOM_MILK, SoundSource.PLAYERS, 1.0F, 1.0F);
+            actor.sendOverlayMessage(Component.translatable("voxelshift.msg.interacted_stew", target.getScoreboardName()));
+            return true;
+        }
+
+        if (species == EntityTypes.SHEEP && held.has(net.minecraft.core.component.DataComponents.DYE)) {
+            net.minecraft.world.item.DyeColor dyeColor = held.get(net.minecraft.core.component.DataComponents.DYE);
+            if (dyeColor != null) {
+                int colorIdx = dyeColor.getId();
+                int babyBit = tData.variantIndex() & MobVariantRegistry.BABY_FLAG;
+                MorphManager.updateVariantOrToggle(target, tData.withVariant(colorIdx | babyBit), "");
+                if (!actor.isCreative()) held.shrink(1);
+                level.playSound(null, target.blockPosition(), SoundEvents.DYE_USE, SoundSource.PLAYERS, 0.9F, 1.1F);
+                actor.sendOverlayMessage(Component.translatable("voxelshift.msg.interacted_dyed", target.getScoreboardName()));
+                return true;
+            }
+        }
+
+        if (held.is(net.minecraft.world.item.Items.SHEARS)) {
+            if (now < INTERACT_COOLDOWN.getOrDefault(target.getUUID(), 0L)) return false;
+            if (species == EntityTypes.SHEEP) {
+                INTERACT_COOLDOWN.put(target.getUUID(), now + 200L);
+                net.minecraft.world.item.DyeColor[] dyes = net.minecraft.world.item.DyeColor.values();
+                net.minecraft.world.item.DyeColor col = dyes[Math.floorMod(MobVariantRegistry.baseVariantIndex(tData.variantIndex()), dyes.length)];
+                var woolItem = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
+                        net.minecraft.resources.Identifier.withDefaultNamespace(col.getName() + "_wool"));
+                int qty = 1 + level.getRandom().nextInt(3);
+                var drop = new net.minecraft.world.entity.item.ItemEntity(level, target.getX(), target.getY() + 0.6, target.getZ(),
+                        new net.minecraft.world.item.ItemStack(woolItem, qty));
+                level.addFreshEntity(drop);
+                level.playSound(null, target.blockPosition(), SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS, 1.0F, 1.0F);
+                actor.sendOverlayMessage(Component.translatable("voxelshift.msg.interacted_shear", target.getScoreboardName()));
+                return true;
+            }
+            if (species == EntityTypes.SNOW_GOLEM && !tData.specialToggle()) {
+                INTERACT_COOLDOWN.put(target.getUUID(), now + 120L);
+                MorphManager.updateVariantOrToggle(target, tData.withSpecialToggle(true), "");
+                level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level, target.getX(), target.getY() + 0.8, target.getZ(),
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CARVED_PUMPKIN)));
+                level.playSound(null, target.blockPosition(), SoundEvents.SNOW_GOLEM_SHEAR, SoundSource.PLAYERS, 1.0F, 1.0F);
+                actor.sendOverlayMessage(Component.translatable("voxelshift.msg.interacted_shear", target.getScoreboardName()));
+                return true;
+            }
+            if (species == EntityTypes.MOOSHROOM || species == EntityTypes.BOGGED) {
+                INTERACT_COOLDOWN.put(target.getUUID(), now + 200L);
+                boolean brown = (species == EntityTypes.MOOSHROOM && MobVariantRegistry.baseVariantIndex(tData.variantIndex()) == 1)
+                        || (species == EntityTypes.BOGGED && level.getRandom().nextBoolean());
+                var mush = brown ? net.minecraft.world.item.Items.BROWN_MUSHROOM : net.minecraft.world.item.Items.RED_MUSHROOM;
+                level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level, target.getX(), target.getY() + 0.6, target.getZ(),
+                        new net.minecraft.world.item.ItemStack(mush, 2)));
+                level.playSound(null, target.blockPosition(), SoundEvents.MOOSHROOM_SHEAR, SoundSource.PLAYERS, 1.0F, 1.0F);
+                actor.sendOverlayMessage(Component.translatable("voxelshift.msg.interacted_shear", target.getScoreboardName()));
+                return true;
+            }
+        }
+
+        if ((species == EntityTypes.COD || species == EntityTypes.SALMON || species == EntityTypes.TROPICAL_FISH
+                || species == EntityTypes.PUFFERFISH || species == EntityTypes.AXOLOTL || species == EntityTypes.TADPOLE)
+                && held.is(net.minecraft.world.item.Items.WATER_BUCKET)) {
+            if (now < INTERACT_COOLDOWN.getOrDefault(target.getUUID(), 0L)) return false;
+            INTERACT_COOLDOWN.put(target.getUUID(), now + 40L);
+            target.heal(4.0F);
+            target.setAirSupply(target.getMaxAirSupply());
+            level.sendParticles(ParticleTypes.SPLASH, target.getX(), target.getY() + 0.5, target.getZ(), 18, 0.4, 0.3, 0.4, 0.1);
+            level.playSound(null, target.blockPosition(), SoundEvents.BUCKET_EMPTY_FISH, SoundSource.PLAYERS, 0.9F, 1.1F);
+            return true;
+        }
+        return false;
+    }
+
     public static boolean requiresSaddleToRide(MorphData data) {
         if (data == null || !data.isMob() || data.morphScale() >= 1.8F) return false;
         EntityType<?> t = data.resolveEntityType();
@@ -406,6 +504,7 @@ public final class MorphInteractionManager {
         if (uuid != null) {
             ACTIVE_CARRIES.remove(uuid);
             LURE_BOOST_UNTIL.remove(uuid);
+            INTERACT_COOLDOWN.remove(uuid);
         }
     }
 

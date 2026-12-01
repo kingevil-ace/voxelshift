@@ -233,7 +233,7 @@ public final class SkinImprintTextureBuilder {
         }
 
         float avgMobLum = computeAverageMobLuminance(mobImg);
-        boolean allowCutout = mobImg != null && usesAlphaCutout(mobType);
+        boolean skeletal = isSkeletalMob(mobType);
 
         for (int y = 0; y < outH; y++) {
             for (int x = 0; x < outW; x++) {
@@ -243,10 +243,9 @@ public final class SkinImprintTextureBuilder {
                     int mp = mobImg.getPixel(x, y);
                     int ma = (mp >>> 24) & 0xFF;
                     if (ma < 16) {
-                        if (allowCutout) {
-                            outAlpha = 0x00;
-                        }
+                        outAlpha = 0x00;
                     } else {
+                        outAlpha = ma;
                         int mr = (mp >>> 16) & 0xFF;
                         int mg = (mp >>> 8) & 0xFF;
                         int mb = mp & 0xFF;
@@ -255,12 +254,25 @@ public final class SkinImprintTextureBuilder {
                         float blend = isFaceMask[y][x] ? 0.12F : 0.26F;
                         float shade = Mth.lerp(blend, 1.0F, rel);
                         skinRgb = scaleRgb(skinRgb, shade);
+                        if (skeletal && !isFaceMask[y][x]) {
+                            int mobRgb = (mr << 16) | (mg << 8) | mb;
+                            skinRgb = VoxelPoint.lerpArgb(0xFF000000 | mobRgb, 0xFF000000 | skinRgb, 0.28F) & 0x00FFFFFF;
+                        }
                     }
                 }
                 out.setPixel(x, y, (outAlpha << 24) | (skinRgb & 0x00FFFFFF));
             }
         }
         return out;
+    }
+
+    private static boolean isSkeletalMob(EntityType<?> type) {
+        return type == EntityTypes.SKELETON_HORSE
+                || type == EntityTypes.SKELETON
+                || type == EntityTypes.WITHER_SKELETON
+                || type == EntityTypes.STRAY
+                || type == EntityTypes.BOGGED
+                || type == EntityTypes.PARCHED;
     }
 
     private static boolean paintModelPartRecursive(

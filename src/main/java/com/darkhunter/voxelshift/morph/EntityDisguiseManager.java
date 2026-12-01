@@ -137,6 +137,60 @@ public final class EntityDisguiseManager {
         return true;
     }
 
+    public static void tickDisguisedMobs(ServerLevel level) {
+        if (level == null || SERVER_DISGUISES.isEmpty()) return;
+        for (Map.Entry<UUID, EntityDisguiseData> entry : SERVER_DISGUISES.entrySet()) {
+            EntityDisguiseData d = entry.getValue();
+            if (d == null || !d.isActive()) continue;
+            net.minecraft.world.entity.Entity raw = level.getEntity(entry.getKey());
+            if (!(raw instanceof LivingEntity mob) || !mob.isAlive() || UniversalMountManager.isControlledMount(mob)) continue;
+
+            net.minecraft.world.entity.EntityType<?> targetType = null;
+            if (d.kind() == EntityDisguiseData.Kind.MOB) {
+                targetType = d.resolveEntityType();
+            } else if (d.kind() == EntityDisguiseData.Kind.CHIMERA && d.resolveChimera() != null) {
+                targetType = d.resolveChimera().resolveBody();
+            }
+            if (targetType == null || targetType == mob.getType()) continue;
+
+            MobProfile prof = MobProfileRegistry.get(targetType, level);
+            Vec3 v = mob.getDeltaMovement();
+            double dx = mob.getX() - mob.xo;
+            double dz = mob.getZ() - mob.zo;
+            double horizSq = Math.max(v.x * v.x + v.z * v.z, dx * dx + dz * dz);
+
+            boolean isHopper = targetType == net.minecraft.world.entity.EntityTypes.SLIME
+                    || targetType == net.minecraft.world.entity.EntityTypes.MAGMA_CUBE
+                    || targetType == net.minecraft.world.entity.EntityTypes.SULFUR_CUBE
+                    || targetType == net.minecraft.world.entity.EntityTypes.RABBIT
+                    || targetType == net.minecraft.world.entity.EntityTypes.FROG;
+            if (isHopper && mob.onGround() && !mob.isInWater() && horizSq > 0.0012 && mob.tickCount % 12 == 0) {
+                double hopY = (targetType == net.minecraft.world.entity.EntityTypes.RABBIT) ? 0.36 : 0.44;
+                mob.setDeltaMovement(v.x * 1.25, hopY, v.z * 1.25);
+                mob.hurtMarked = true;
+                if (targetType == net.minecraft.world.entity.EntityTypes.SLIME
+                        || targetType == net.minecraft.world.entity.EntityTypes.MAGMA_CUBE
+                        || targetType == net.minecraft.world.entity.EntityTypes.SULFUR_CUBE) {
+                    level.playSound(null, mob.blockPosition(), SoundEvents.SLIME_JUMP, SoundSource.NEUTRAL, 0.55F, 1.0F);
+                }
+            } else if (prof != null && prof.has(MobProfile.Trait.CAN_FLY)) {
+                mob.fallDistance = 0.0F;
+                boolean groundClose = !level.getBlockState(mob.blockPosition().below(2)).isAir();
+                if (mob.onGround() || (groundClose && v.y < 0.06)) {
+                    mob.setDeltaMovement(v.x * 1.08, 0.16, v.z * 1.08);
+                    mob.hurtMarked = true;
+                } else if (v.y < -0.05) {
+                    mob.setDeltaMovement(v.x, -0.02, v.z);
+                }
+            } else if (prof != null && prof.has(MobProfile.Trait.WALL_CLIMB) && mob.horizontalCollision) {
+                mob.setDeltaMovement(v.x, 0.22, v.z);
+                mob.fallDistance = 0.0F;
+            } else if (prof != null && prof.has(MobProfile.Trait.FAST_SWIM) && mob.isInWater() && horizSq > 0.001) {
+                mob.setDeltaMovement(v.x * 1.15, v.y, v.z * 1.15);
+            }
+        }
+    }
+
     public static void syncAllToJoiningPlayer(ServerPlayer joining) {
         if (joining == null || SERVER_DISGUISES.isEmpty()) return;
         for (Map.Entry<UUID, EntityDisguiseData> entry : SERVER_DISGUISES.entrySet()) {

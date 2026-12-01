@@ -189,7 +189,7 @@ public final class MorphHudOverlay {
                 String modePill = data.specialToggle() ? " §6[Manual]" : " §a[Auto]";
                 String label = "§e" + sf.icon + " §f" + sf.displayName + modePill + scaleBadge + localBadge;
                 graphics.text(font, trim(font, label, w - 8), x + 5, y + 4, 0xFFFFFFFF);
-                graphics.text(font, trim(font, "§7[X]Shatter [C]Mode [Z]Cube [Sh+B]End", w - 8), x + 5, y + 16, 0xFFB8C8D8);
+                graphics.text(font, trim(font, "§7[X]Beam [C]Mode [Z]Cube [Sh+B]End", w - 8), x + 5, y + 16, 0xFFB8C8D8);
             } else {
                 String label = "§6✦ Cube Form" + scaleBadge + localBadge;
                 graphics.text(font, label, x + 5, y + 4, 0xFFFFFFFF);

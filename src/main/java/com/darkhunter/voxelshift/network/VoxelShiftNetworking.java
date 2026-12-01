@@ -1,6 +1,5 @@
 package com.darkhunter.voxelshift.network;
 
-import com.darkhunter.voxelshift.item.VoxelShiftItems;
 import com.darkhunter.voxelshift.morph.ChimeraSpec;
 import com.darkhunter.voxelshift.morph.EntityDisguiseData;
 import com.darkhunter.voxelshift.morph.EntityDisguiseManager;
@@ -150,12 +149,6 @@ public final class VoxelShiftNetworking {
             case SET_BRUSH_DISGUISE -> {
                 EntityDisguiseData target = EntityDisguiseData.decodeWire(payload.stringParam());
                 EntityDisguiseManager.setPlayerPreset(player.getUUID(), target);
-                var main = player.getMainHandItem();
-                var off = player.getOffhandItem();
-                var brush = main.is(VoxelShiftItems.DISGUISE_BRUSH) ? main : (off.is(VoxelShiftItems.DISGUISE_BRUSH) ? off : null);
-                if (brush != null) {
-                    EntityDisguiseManager.writeBrushTarget(brush, target);
-                }
                 player.sendOverlayMessage(Component.literal(
                         "§b🎭 Mob Disguise Ready: §f" + target.describe() + " §7(Press [Shift+J] or [G] Wheel on any Mob!)"));
             }
@@ -237,7 +230,7 @@ public final class VoxelShiftNetworking {
                 if (current.hasGameplayMob()) {
                     MobSkillExecutor.executeSecondary(player, current);
                 } else if (current.mode() == MorphMode.SWARM) {
-                    SwarmAdaptationEngine.triggerManualShatter(player);
+                    SwarmAdaptationEngine.fireVoxelAccelerator(player);
                 } else if (current.isBlock() || current.mode() == MorphMode.CUBE) {
                     MorphManager.rotateBlock90(player);
                 }

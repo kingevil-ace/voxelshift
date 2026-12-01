@@ -35,6 +35,7 @@ public final class PossessionManager {
             boolean customNameVisible,
             float originalMaxHp,
             float prePossessPlayerHp,
+            MorphData prePossessMorph,
             EntityDisguiseData originalDisguise,
             CompoundTag savedNbt
     ) {}
@@ -70,6 +71,7 @@ public final class PossessionManager {
         }
 
         ServerLevel level = player.level();
+        MorphData prePossessMorph = MorphManager.get(player.getUUID(), false);
         float prePossessHp = Mth.clamp(player.getHealth(), 6.0F, Math.max(20.0F, player.getMaxHealth()));
         float hpRatio = Mth.clamp(target.getHealth() / Math.max(1.0F, target.getMaxHealth()), 0.1F, 1.0F);
         int worldVariant = MobVariantRegistry.extractVariantIndex(target);
@@ -87,6 +89,7 @@ public final class PossessionManager {
                 target.isCustomNameVisible(),
                 target.getMaxHealth(),
                 prePossessHp,
+                prePossessMorph,
                 activeDisguise,
                 savedNbt
         );
@@ -229,13 +232,31 @@ public final class PossessionManager {
         level.sendParticles(ParticleTypes.SCULK_SOUL, px, py + 0.9, pz, 20, 0.45, 0.5, 0.45, 0.08);
         level.playSound(null, player.blockPosition(), SoundEvents.ILLUSIONER_MIRROR_MOVE, SoundSource.PLAYERS, 0.95F, 0.9F);
         if (morphToHuman) {
-            MorphManager.morphIntoHuman(player);
+            restorePrePossessMorph(player, host.prePossessMorph());
         }
         String relName = (host.originalDisguise() != null && host.originalDisguise().isActive())
                 ? host.originalDisguise().describe()
                 : host.entityType().getDescription().getString();
         player.sendOverlayMessage(Component.literal("§b👁 Soul Ejected — Released §f" + relName + "!"));
         return released;
+    }
+
+    private static void restorePrePossessMorph(ServerPlayer player, MorphData pre) {
+        if (pre == null || pre.isHuman()) {
+            MorphManager.morphIntoHuman(player);
+            return;
+        }
+        MorphData cur = MorphManager.get(player.getUUID(), false);
+        MorphData clean = new MorphData(
+                pre.mode(), pre.blockState(), pre.entityTypeId(),
+                pre.rotationLocked(), pre.lockedYaw(),
+                false, 0, 0, 0,
+                pre.variantIndex(), pre.specialToggle(),
+                0, 0, cur.transitionEpoch() + 1,
+                pre.packId(), pre.playerName(), pre.morphScale(),
+                pre.chimeraSpec(), 0, 0, 0
+        );
+        MorphManager.applyServerMorph(player, clean, false);
     }
 
     public static boolean handlePossessedFatalDamage(ServerPlayer player, DamageSource source) {
@@ -288,7 +309,7 @@ public final class PossessionManager {
         player.clearFire();
         player.setAirSupply(player.getMaxAirSupply());
         player.fallDistance = 0.0F;
-        MorphManager.morphIntoHuman(player);
+        restorePrePossessMorph(player, host.prePossessMorph());
         float restoredHp = Mth.clamp(host.prePossessPlayerHp(), 6.0F, player.getMaxHealth());
         player.setHealth(restoredHp);
         player.invulnerableTime = 40;

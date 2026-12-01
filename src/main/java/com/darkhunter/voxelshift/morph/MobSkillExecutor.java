@@ -242,6 +242,50 @@ public final class MobSkillExecutor {
         executePrimaryForType(player, data, shooterType, skillName, cdTicks);
     }
 
+    public static void onPlayerAnyProjectileSpawned(ServerPlayer shooter, Projectile proj) {
+        if (shooter == null || proj == null) return;
+        if (proj instanceof AbstractArrow arrow) {
+            onPlayerProjectileSpawned(shooter, arrow);
+            if (arrow instanceof ThrownTrident) {
+                MorphData data = MorphManager.get(shooter.getUUID(), false);
+                EntityType<?> src = BoundWeaponManager.resolveRangedSource(data);
+                if (src == EntityTypes.DROWNED) {
+                    arrow.pickup = AbstractArrow.Pickup.CREATIVE_ONLY;
+                    BoundWeaponManager.restoreBoundStackAfterUse(shooter, data, Items.TRIDENT);
+                }
+            }
+            return;
+        }
+        if (proj.entityTags().contains("voxelshift_smart_aimed")) return;
+        MorphData data = MorphManager.get(shooter.getUUID(), false);
+        EntityType<?> src = BoundWeaponManager.resolveRangedSource(data);
+        if (src == null) return;
+
+        boolean isBoundThrow = false;
+        double grav = 0.03;
+        if (proj instanceof Snowball && src == EntityTypes.SNOW_GOLEM) {
+            isBoundThrow = true;
+            grav = 0.03;
+            BoundWeaponManager.restoreBoundStackAfterUse(shooter, data, Items.SNOWBALL);
+        } else if (proj instanceof ThrownEgg && src == EntityTypes.CHICKEN) {
+            isBoundThrow = true;
+            grav = 0.03;
+            BoundWeaponManager.restoreBoundStackAfterUse(shooter, data, Items.EGG);
+        } else if (proj instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion && src == EntityTypes.WITCH) {
+            isBoundThrow = true;
+            grav = 0.05;
+            BoundWeaponManager.restoreBoundStackAfterUse(shooter, data, Items.SPLASH_POTION);
+        } else if (proj instanceof WindCharge && src == EntityTypes.BREEZE) {
+            isBoundThrow = true;
+            grav = 0.0;
+            BoundWeaponManager.restoreBoundStackAfterUse(shooter, data, Items.WIND_CHARGE);
+        }
+        if (isBoundThrow) {
+            double speed = Math.max(1.0, proj.getDeltaMovement().length());
+            shootWithSmartAim90(shooter, shooter.level(), proj, shooter.getLookAngle().normalize(), (float) speed, 0.0F, grav);
+        }
+    }
+
     public static void onPlayerProjectileSpawned(ServerPlayer shooter, AbstractArrow arrow) {
         if (shooter == null || arrow == null) return;
 
@@ -249,12 +293,12 @@ public final class MobSkillExecutor {
 
         MorphData data = MorphManager.get(shooter.getUUID(), false);
         if (!MorphPackRegistry.hasEffectiveTrait(data, MobProfile.Trait.INFINITE_AMMO)
-                && !MorphPackRegistry.hasEffectiveTrait(data, MobProfile.Trait.CHARGED_WEAPON_SKILL)) {
+                && !MorphPackRegistry.hasEffectiveTrait(data, MobProfile.Trait.CHARGED_WEAPON_SKILL)
+                && !BoundWeaponManager.isBoundWeapon(shooter.getMainHandItem())) {
             return;
         }
 
-        MorphPackRegistry.MorphPack pack = data.resolvePack();
-        EntityType<?> shooterType = (pack != null && pack.riderEntity() != null) ? pack.riderEntity() : data.resolveEntityType();
+        EntityType<?> shooterType = BoundWeaponManager.resolveRangedSource(data);
         if (arrow instanceof Arrow realArrow) {
             applySpeciesArrowTip(realArrow, shooterType);
         }
@@ -285,6 +329,18 @@ public final class MobSkillExecutor {
             float speed,
             float sideSpread
     ) {
+        return shootWithSmartAim90(shooter, level, proj, rawLook, speed, sideSpread, 0.05);
+    }
+
+    public static boolean shootWithSmartAim90(
+            ServerPlayer shooter,
+            ServerLevel level,
+            Projectile proj,
+            Vec3 rawLook,
+            float speed,
+            float sideSpread,
+            double gravity
+    ) {
         proj.addTag("voxelshift_smart_aimed");
         Vec3 dir = rawLook;
         if (Math.abs(sideSpread) > 1e-4F) {
@@ -301,7 +357,7 @@ public final class MobSkillExecutor {
             double dist = origin.distanceTo(center);
             double flightTicks = dist / Math.max(0.6, speed);
             Vec3 leadPos = center.add(target.getDeltaMovement().scale(Math.min(flightTicks, 18.0) * 0.85));
-            double gravityDrop = 0.5 * 0.05 * flightTicks * flightTicks * 0.92;
+            double gravityDrop = 0.5 * gravity * flightTicks * flightTicks * 0.92;
             Vec3 aim = leadPos.add(0.0, gravityDrop, 0.0).subtract(origin).normalize();
             proj.shoot(aim.x, aim.y, aim.z, speed, 0.12F);
             proj.addTag("voxelshift_aim_locked");
@@ -423,10 +479,8 @@ public final class MobSkillExecutor {
             int count = data.morphScale() >= 3.0F ? 3 : 1;
             for (int i = 0; i < count; i++) {
                 float off = (i - (count - 1) * 0.5F) * 0.14F;
-                Vec3 side = look.cross(new Vec3(0, 1, 0)).normalize().scale(off);
-                Vec3 dir = look.add(side).normalize();
-                WindCharge wc = new WindCharge(player, level, eye.x + dir.x * 0.7 * rm, eye.y + dir.y * 0.7 * rm, eye.z + dir.z * 0.7 * rm);
-                wc.shoot(dir.x, dir.y, dir.z, 1.65F * Math.min(2.0F, lm), 0.5F);
+                WindCharge wc = new WindCharge(player, level, eye.x + look.x * 0.7 * rm, eye.y + look.y * 0.7 * rm, eye.z + look.z * 0.7 * rm);
+                shootWithSmartAim90(player, level, wc, look, 1.65F * Math.min(2.0F, lm), off, 0.0);
                 level.addFreshEntity(wc);
             }
             level.playSound(null, player.blockPosition(), SoundEvents.BREEZE_SHOOT, SoundSource.PLAYERS, 1.0F, sp);
@@ -474,16 +528,14 @@ public final class MobSkillExecutor {
             castShockwave(player, level, 6.5, 10.0F, 1.6, 0.65, ParticleTypes.CLOUD);
             level.playSound(null, player.blockPosition(), SoundEvents.RAVAGER_ROAR, SoundSource.PLAYERS, 1.3F, 1.0F);
         } else if (type == EntityTypes.WITCH) {
-            LivingEntity aimed = findAimedEntity(player, level, 18.0);
-            Vec3 impact = aimed != null ? aimed.position() : raycastPoint(player, level, 14.0);
-            AABB splash = new AABB(impact.x - 3.5, impact.y - 2.0, impact.z - 3.5, impact.x + 3.5, impact.y + 3.0, impact.z + 3.5);
-            for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, splash, e -> e != player && e.isAlive())) {
-                victim.hurtServer(level, level.damageSources().indirectMagic(player, player), 7.0F);
-                victim.addEffect(new MobEffectInstance(MobEffects.POISON, 120, 1));
-                victim.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 100, 1));
-            }
-            level.sendParticles(ParticleTypes.WITCH, impact.x, impact.y + 0.6, impact.z, 35, 1.5, 0.8, 1.5, 0.15);
-            level.playSound(null, BlockPos.containing(impact), SoundEvents.SPLASH_POTION_BREAK, SoundSource.PLAYERS, 1.0F, 1.0F);
+            ItemStack potStack = net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                    Items.SPLASH_POTION,
+                    level.getRandom().nextBoolean() ? net.minecraft.world.item.alchemy.Potions.HARMING : net.minecraft.world.item.alchemy.Potions.POISON);
+            var pot = new net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion(level, player, potStack);
+            pot.setPos(eye.add(look.scale(0.6)));
+            shootWithSmartAim90(player, level, pot, look, 0.95F, 0.0F, 0.05);
+            level.addFreshEntity(pot);
+            level.playSound(null, player.blockPosition(), SoundEvents.WITCH_THROW, SoundSource.PLAYERS, 1.0F, sp);
         } else if (type == EntityTypes.SHULKER) {
             LivingEntity target = findAimedEntity(player, level, 28.0);
             if (target == null) {
@@ -586,20 +638,13 @@ public final class MobSkillExecutor {
             castShockwave(player, level, 5.5, 14.0F, 1.2, 0.95, ParticleTypes.CRIT);
             level.playSound(null, player.blockPosition(), SoundEvents.IRON_GOLEM_ATTACK, SoundSource.PLAYERS, 1.1F, 0.85F);
         } else if (type == EntityTypes.SNOW_GOLEM) {
-            for (int i = -2; i <= 2; i++) {
-                Vec3 side = look.cross(new Vec3(0, 1, 0)).normalize().scale(i * 0.07);
-                Vec3 dir = look.add(side).normalize();
+            for (int i = -1; i <= 1; i++) {
                 Snowball sb = new Snowball(level, player, new ItemStack(Items.SNOWBALL));
-                sb.setPos(eye.add(dir.scale(0.6)));
-                sb.shoot(dir.x, dir.y, dir.z, 1.9F, 1.2F);
+                sb.setPos(eye.add(look.scale(0.6)));
+                shootWithSmartAim90(player, level, sb, look, 1.85F, i * 0.06F, 0.03);
                 level.addFreshEntity(sb);
             }
-            LivingEntity aimed = findAimedEntity(player, level, 16.0);
-            if (aimed != null) {
-                aimed.hurtServer(level, level.damageSources().freeze(), 3.0F);
-                aimed.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 80, 1));
-            }
-            level.playSound(null, player.blockPosition(), SoundEvents.SNOW_GOLEM_SHOOT, SoundSource.PLAYERS, 1.0F, 1.0F);
+            level.playSound(null, player.blockPosition(), SoundEvents.SNOW_GOLEM_SHOOT, SoundSource.PLAYERS, 1.0F, sp);
         } else if (type == EntityTypes.COPPER_GOLEM) {
             player.addEffect(new MobEffectInstance(MobEffects.SPEED, 80, 1));
             AABB box = player.getBoundingBox().inflate(6.0);
@@ -650,7 +695,7 @@ public final class MobSkillExecutor {
         } else if (type == EntityTypes.CHICKEN) {
             ThrownEgg egg = new ThrownEgg(level, player, new ItemStack(Items.EGG));
             egg.setPos(eye.add(look.scale(0.5)));
-            egg.shoot(look.x, look.y, look.z, 1.8F, 0.8F);
+            shootWithSmartAim90(player, level, egg, look, 1.8F, 0.0F, 0.03);
             level.addFreshEntity(egg);
             Vec3 v = player.getDeltaMovement();
             player.setDeltaMovement(v.x, Math.max(v.y, 0.48), v.z);
@@ -693,9 +738,9 @@ public final class MobSkillExecutor {
             LlamaSpit spit = new LlamaSpit(EntityTypes.LLAMA_SPIT, level);
             spit.setOwner(player);
             spit.setPos(eye.add(look.scale(0.6)));
-            spit.shoot(look.x, look.y, look.z, 1.6F, 1.0F);
+            shootWithSmartAim90(player, level, spit, look, 1.6F, 0.0F, 0.06);
             level.addFreshEntity(spit);
-            level.playSound(null, player.blockPosition(), SoundEvents.LLAMA_SPIT, SoundSource.PLAYERS, 1.0F, 1.0F);
+            level.playSound(null, player.blockPosition(), SoundEvents.LLAMA_SPIT, SoundSource.PLAYERS, 1.0F, sp);
         } else if (type == EntityTypes.PANDA) {
             player.setDeltaMovement(look.x * 1.3, 0.35, look.z * 1.3);
             player.hurtMarked = true;

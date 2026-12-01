@@ -1,6 +1,7 @@
 package com.darkhunter.voxelshift.mixin;
 
 import com.darkhunter.voxelshift.morph.MorphFactionEngine;
+import com.darkhunter.voxelshift.morph.UniversalMountManager;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -12,6 +13,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Mob.class)
 public abstract class MobStealthMixin {
+
+    @Inject(method = "serverAiStep", at = @At("HEAD"), cancellable = true)
+    private void voxelshift$suppressAiWhenSteered(CallbackInfo ci) {
+        Mob self = (Mob) (Object) this;
+        if (UniversalMountManager.isControlledMount(self)) {
+            ci.cancel();
+        }
+    }
 
     @Inject(method = "setTarget", at = @At("HEAD"), cancellable = true)
     private void voxelshift$filterDisguisedTarget(LivingEntity target, CallbackInfo ci) {

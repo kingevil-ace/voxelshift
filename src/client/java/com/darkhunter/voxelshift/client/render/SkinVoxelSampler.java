@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class SkinVoxelSampler {
 
-    public static final int TARGET_VOXEL_COUNT = 464;
+    public static final int TARGET_VOXEL_COUNT = 1280;
     public static final int[] NO_ARMOR = new int[]{0, 0, 0, 0};
 
     private static final Map<String, List<VoxelPoint>> SKIN_CACHE = new ConcurrentHashMap<>();
@@ -179,39 +179,39 @@ public final class SkinVoxelSampler {
     }
 
     private static List<VoxelPoint> buildHumanoidVoxels(NativeImage img, boolean slim) {
-        List<VoxelPoint> pts = new ArrayList<>(TARGET_VOXEL_COUNT);
+        List<VoxelPoint> pts = new ArrayList<>(TARGET_VOXEL_COUNT + 160);
         float armW = slim ? 0.1875F : 0.25F;
         int armUvW = slim ? 3 : 4;
 
         sampleMcSkinBox(pts, img, VoxelPoint.PART_HEAD,
                 -0.25F, 1.38F, -0.25F, 0.25F, 1.88F, 0.25F,
-                6, 6, 5, 5, 5, 5, 4,
-                0, 0, 8, 8, 8, 32, 0, 0.072F);
+                8, 8, 8, 8, 8, 8, 6,
+                0, 0, 8, 8, 8, 32, 0, 0.0625F);
 
         sampleMcSkinBox(pts, img, VoxelPoint.PART_TORSO,
                 -0.25F, 0.72F, -0.125F, 0.25F, 1.38F, 0.125F,
-                4, 6, 4, 6, 2, 6, 4,
-                16, 16, 8, 12, 4, 16, 32, 0.082F);
+                8, 12, 8, 12, 4, 12, 6,
+                16, 16, 8, 12, 4, 16, 32, 0.060F);
 
         sampleMcSkinBox(pts, img, VoxelPoint.PART_RIGHT_ARM,
                 -0.25F - armW, 0.72F, -0.125F, -0.25F, 1.38F, 0.125F,
-                2, 6, 2, 6, 2, 6, 2,
-                40, 16, armUvW, 12, 4, 40, 32, 0.076F);
+                armUvW, 10, armUvW, 10, 4, 10, 3,
+                40, 16, armUvW, 12, 4, 40, 32, 0.058F);
 
         sampleMcSkinBox(pts, img, VoxelPoint.PART_LEFT_ARM,
                 0.25F, 0.72F, -0.125F, 0.25F + armW, 1.38F, 0.125F,
-                2, 6, 2, 6, 2, 6, 2,
-                32, 48, armUvW, 12, 4, 48, 48, 0.076F);
+                armUvW, 10, armUvW, 10, 4, 10, 3,
+                32, 48, armUvW, 12, 4, 48, 48, 0.058F);
 
         sampleMcSkinBox(pts, img, VoxelPoint.PART_RIGHT_LEG,
                 -0.25F, 0.00F, -0.125F, 0.00F, 0.72F, 0.125F,
-                2, 6, 2, 6, 2, 6, 2,
-                0, 16, 4, 12, 4, 0, 32, 0.078F);
+                4, 10, 4, 10, 4, 10, 3,
+                0, 16, 4, 12, 4, 0, 32, 0.060F);
 
         sampleMcSkinBox(pts, img, VoxelPoint.PART_LEFT_LEG,
                 0.00F, 0.00F, -0.125F, 0.25F, 0.72F, 0.125F,
-                2, 6, 2, 6, 2, 6, 2,
-                16, 48, 4, 12, 4, 0, 48, 0.078F);
+                4, 10, 4, 10, 4, 10, 3,
+                16, 48, 4, 12, 4, 0, 48, 0.060F);
 
         pts = normalizeCount(pts, TARGET_VOXEL_COUNT);
 
@@ -273,8 +273,8 @@ public final class SkinVoxelSampler {
             }
         }
 
-        int topNz = (partId == VoxelPoint.PART_HEAD) ? 5 : 2;
-        int topNx = (partId == VoxelPoint.PART_HEAD) ? 5 : capNx;
+        int topNz = (partId == VoxelPoint.PART_HEAD) ? 8 : 3;
+        int topNx = (partId == VoxelPoint.PART_HEAD) ? 8 : capNx;
         for (int ix = 0; ix < topNx; ix++) {
             float fx = (ix + 0.5F) / topNx;
             float px = x0 + (x1 - x0) * fx;
@@ -359,14 +359,13 @@ public final class SkinVoxelSampler {
         for (int i = 0; i < n; i++) {
             float[] c = cubeCoords.get(i);
             VoxelPoint src = skinVoxels.get(i);
-            out.add(new VoxelPoint(c[0], c[1], c[2], src.argb, 0.080F, c[1], src.seed, src.partId));
+            out.add(new VoxelPoint(c[0], c[1], c[2], src.argb, 0.062F, c[1], src.seed, src.partId));
         }
         return normalizeCount(out, TARGET_VOXEL_COUNT);
     }
 
     public static List<float[]> generateCubeShellCoords(int targetCount, float x0, float y0, float z0, float x1, float y1, float z1) {
-
-        int grid = 9;
+        int grid = Math.max(9, (int) Math.ceil(Math.sqrt(targetCount / 6.0)));
         List<float[]> raw = new ArrayList<>(grid * grid * 6);
         for (int a = 0; a < grid; a++) {
             float fa = (a + 0.5F) / grid;

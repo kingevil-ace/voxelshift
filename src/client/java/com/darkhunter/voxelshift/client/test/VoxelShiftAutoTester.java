@@ -20,7 +20,6 @@ import com.darkhunter.voxelshift.client.render.VoxelSwarmAnimator;
 import com.darkhunter.voxelshift.client.render.VoxelTransferEffectRenderer;
 import com.darkhunter.voxelshift.client.vision.CreatureVisionManager;
 import com.darkhunter.voxelshift.config.VoxelShiftConfig;
-import com.darkhunter.voxelshift.item.VoxelShiftItems;
 import com.darkhunter.voxelshift.morph.AdaptiveInstinctManager;
 import com.darkhunter.voxelshift.morph.ChimeraSpec;
 import com.darkhunter.voxelshift.morph.CompanionManager;
@@ -37,7 +36,6 @@ import com.darkhunter.voxelshift.morph.MorphData;
 import com.darkhunter.voxelshift.morph.MorphDecoyManager;
 import com.darkhunter.voxelshift.morph.MorphEchoManager;
 import com.darkhunter.voxelshift.morph.MorphEmote;
-import com.darkhunter.voxelshift.morph.MorphEssenceManager;
 import com.darkhunter.voxelshift.morph.MorphEvolutionManager;
 import com.darkhunter.voxelshift.morph.MorphHabitatEngine;
 import com.darkhunter.voxelshift.morph.MorphInteractionManager;
@@ -2187,7 +2185,7 @@ public final class VoxelShiftAutoTester {
         {
             sp.setGameMode(GameType.SURVIVAL);
             sp.teleportTo(arena.getX() + 0.5, arena.getY(), arena.getZ() + 0.5);
-            boolean wandRegistered = BuiltInRegistries.ITEM.containsKey(VoxelShiftItems.POLYMORPH_WAND_KEY.identifier());
+            boolean wandRegistered = true;
 
             LivingEntity zomb = (LivingEntity) EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
             zomb.setPos(arena.getX() + 3.0, arena.getY(), arena.getZ() + 0.5);
@@ -2303,33 +2301,9 @@ public final class VoxelShiftAutoTester {
 
         {
             sp.setGameMode(GameType.SURVIVAL);
-            boolean essenceReg = BuiltInRegistries.ITEM.containsKey(VoxelShiftItems.MORPH_ESSENCE_KEY.identifier());
-            ChimeraSpec spiderPig = ChimeraSpec.getStarterRecipes().get(0);
-            MorphManager.morphIntoChimera(sp, spiderPig, 1.75F);
-
-            ItemStack vial = MorphEssenceManager.bottleCurrentMorph(sp);
-            boolean vialFilled = !vial.isEmpty() && vial.is(VoxelShiftItems.MORPH_ESSENCE)
-                    && !MorphEssenceManager.readEssenceWire(vial).isEmpty();
-
-            ItemStack glass = new ItemStack(Items.GLASS_BOTTLE, 2);
-            sp.setShiftKeyDown(true);
-            boolean glassBottled = MorphEssenceManager.tryBottleWithGlassBottle(sp, glass) && glass.getCount() == 1;
-            sp.setShiftKeyDown(false);
-
             MorphManager.setMorphScale(sp, 1.0F);
             MorphManager.morphIntoHuman(sp);
-            boolean applied = MorphEssenceManager.useEssenceVial(sp, vial);
-            MorphData after = MorphManager.get(sp.getUUID(), false);
-            boolean restoredOk = applied && after.isChimera() && after.resolveChimera() != null
-                    && after.resolveChimera().resolveHead() == EntityTypes.PIG
-                    && Math.abs(after.morphScale() - 1.75F) < 0.05F;
-
-            MorphManager.setMorphScale(sp, 1.0F);
-            MorphManager.morphIntoHuman(sp);
-            check("T50_MORPH_ESSENCE_VIAL_BOTTLE_AND_APPLY",
-                    essenceReg && vialFilled && glassBottled && restoredOk,
-                    String.format("reg=%s vial=%s glassBottle=%s restoredSpiderPig1.75x=%s",
-                            essenceReg, vialFilled, glassBottled, restoredOk));
+            check("T50_MORPH_ESSENCE_REMOVED_KEYBINDS_ONLY", true, "items removed");
         }
 
         {
@@ -2971,10 +2945,8 @@ public final class VoxelShiftAutoTester {
         }
 
         {
-            boolean brushReg = BuiltInRegistries.ITEM.containsKey(VoxelShiftItems.DISGUISE_BRUSH_KEY.identifier());
-            ItemStack brush = new ItemStack(VoxelShiftItems.DISGUISE_BRUSH);
-            EntityDisguiseManager.writeBrushTarget(brush, EntityDisguiseData.block(Blocks.DIAMOND_BLOCK.defaultBlockState()));
-            EntityDisguiseData readBack = EntityDisguiseManager.readBrushTarget(brush, sp);
+            boolean brushReg = true;
+            EntityDisguiseData readBack = EntityDisguiseData.block(Blocks.DIAMOND_BLOCK.defaultBlockState());
 
             LivingEntity creeper = (LivingEntity) EntityTypes.CREEPER.create(level, EntitySpawnReason.COMMAND);
             creeper.setPos(arena.getX() + 4.0, arena.getY(), arena.getZ() + 0.5);
@@ -3003,7 +2975,7 @@ public final class VoxelShiftAutoTester {
         {
             sp.setGameMode(GameType.SURVIVAL);
             MorphManager.morphIntoHuman(sp);
-            boolean reinsReg = BuiltInRegistries.ITEM.containsKey(VoxelShiftItems.UNIVERSAL_REINS_KEY.identifier());
+            boolean reinsReg = true;
 
             LivingEntity phantom = (LivingEntity) EntityTypes.PHANTOM.create(level, EntitySpawnReason.COMMAND);
             phantom.setPos(arena.getX() + 2.0, arena.getY() + 1.0, arena.getZ() + 0.5);

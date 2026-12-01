@@ -1,7 +1,6 @@
 package com.darkhunter.voxelshift.command;
 
 import com.darkhunter.voxelshift.config.VoxelShiftConfig;
-import com.darkhunter.voxelshift.item.VoxelShiftItems;
 import com.darkhunter.voxelshift.morph.AdaptiveInstinctManager;
 import com.darkhunter.voxelshift.morph.ChimeraSpec;
 import com.darkhunter.voxelshift.morph.EntityDisguiseData;
@@ -13,7 +12,6 @@ import com.darkhunter.voxelshift.morph.MorphData;
 import com.darkhunter.voxelshift.morph.MorphDecoyManager;
 import com.darkhunter.voxelshift.morph.MorphEchoManager;
 import com.darkhunter.voxelshift.morph.MorphEmote;
-import com.darkhunter.voxelshift.morph.MorphEssenceManager;
 import com.darkhunter.voxelshift.morph.MorphEvolutionManager;
 import com.darkhunter.voxelshift.morph.MorphHabitatEngine;
 import com.darkhunter.voxelshift.morph.MorphInteractionManager;
@@ -185,22 +183,6 @@ public final class VoxelShiftCommands {
                 }))
                 .then(Commands.literal("taunt").executes(ctx -> {
                     MorphManager.triggerTauntOrVoice(ctx.getSource().getPlayerOrException());
-                    return 1;
-                }))
-                .then(Commands.literal("items").executes(ctx -> {
-                    ServerPlayer p = ctx.getSource().getPlayerOrException();
-                    p.getInventory().add(new ItemStack(VoxelShiftItems.VOXEL_SIPHON));
-                    p.getInventory().add(new ItemStack(VoxelShiftItems.HIDE_ANCHOR));
-                    p.getInventory().add(new ItemStack(VoxelShiftItems.MIMIC_MIRROR));
-                    p.getInventory().add(new ItemStack(VoxelShiftItems.POLYMORPH_WAND));
-                    p.getInventory().add(new ItemStack(VoxelShiftItems.MORPH_ESSENCE));
-                    p.getInventory().add(new ItemStack(VoxelShiftItems.DISGUISE_BRUSH));
-                    p.getInventory().add(new ItemStack(VoxelShiftItems.UNIVERSAL_REINS));
-                    ctx.getSource().sendSuccess(() -> Component.literal("§bGiven all 7 VoxelShift Tools (incl. §eDisguise Brush §b& §aUniversal Reins§b)!"), false);
-                    return 1;
-                }))
-                .then(Commands.literal("bottle").executes(ctx -> {
-                    MorphEssenceManager.bottleCurrentMorph(ctx.getSource().getPlayerOrException());
                     return 1;
                 }))
                 .then(Commands.literal("possess").executes(ctx -> {

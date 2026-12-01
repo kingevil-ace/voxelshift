@@ -48,6 +48,8 @@ public final class LivingBlockEngine {
     public static BlockSkillInfo describeSkill(BlockState state) {
         if (state == null || state.isAir()) return new BlockSkillInfo("Prop Decoy", 60);
         Block b = state.getBlock();
+        if (b == Blocks.WATER) return new BlockSkillInfo("Tidal Wave Surge", 45);
+        if (b == Blocks.LAVA) return new BlockSkillInfo("Molten Eruption", 55);
         if (b == Blocks.TNT) return new BlockSkillInfo("Ignite TNT Blast", 120);
         if (b == Blocks.BELL) return new BlockSkillInfo("Raid Bell Reveal", 100);
         if (b == Blocks.JUKEBOX || b == Blocks.NOTE_BLOCK) return new BlockSkillInfo("Party Melody Buff", 100);
@@ -108,7 +110,30 @@ public final class LivingBlockEngine {
         float dmgMult = MobSkillExecutor.scaleDamageMult(data) * MorphMasteryManager.getSkillDamageMultiplier(player.getUUID(), data);
         float rngMult = MobSkillExecutor.scaleRangeMult(data);
 
-        if (b == Blocks.TNT) {
+        if (b == Blocks.WATER) {
+            double rad = 5.5 * rngMult;
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(rad), e -> e != player && e.isAlive())) {
+                e.clearFire();
+                Vec3 away = e.position().subtract(player.position());
+                if (away.lengthSqr() > 0.01) {
+                    Vec3 push = away.normalize().scale(1.1 * MobSkillExecutor.scaleLeapMult(data));
+                    e.setDeltaMovement(push.x, 0.35, push.z);
+                    e.hurtMarked = true;
+                }
+            }
+            level.sendParticles(ParticleTypes.SPLASH, player.getX(), player.getY() + 0.6, player.getZ(), 42, 1.4, 0.6, 1.4, 0.25);
+            level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 1.1F, 1.0F);
+            player.sendOverlayMessage(Component.literal("§b🌊 Tidal Wave Surge!"));
+        } else if (b == Blocks.LAVA) {
+            double rad = 5.0 * rngMult;
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(rad), e -> e != player && e.isAlive())) {
+                e.igniteForSeconds(6.0F);
+                e.hurtServer(level, level.damageSources().lava(), 6.0F * dmgMult);
+            }
+            level.sendParticles(ParticleTypes.LAVA, player.getX(), player.getY() + 0.6, player.getZ(), 28, 1.2, 0.5, 1.2, 0.15);
+            level.playSound(null, player.blockPosition(), SoundEvents.BUCKET_EMPTY_LAVA, SoundSource.PLAYERS, 1.1F, 0.9F);
+            player.sendOverlayMessage(Component.literal("§6🔥 Molten Eruption!"));
+        } else if (b == Blocks.TNT) {
             ACTIVE_TNT_FUSE.put(player.getUUID(), 30);
             level.playSound(null, player.blockPosition(), SoundEvents.TNT_PRIMED, SoundSource.PLAYERS, 1.2F, 1.0F);
             level.sendParticles(ParticleTypes.SMOKE, player.getX(), player.getY() + 0.9, player.getZ(), 14, 0.3, 0.3, 0.3, 0.05);

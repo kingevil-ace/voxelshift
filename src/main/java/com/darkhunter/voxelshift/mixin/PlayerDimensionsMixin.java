@@ -17,6 +17,7 @@ public abstract class PlayerDimensionsMixin {
     @Inject(method = "getDefaultDimensions", at = @At("HEAD"), cancellable = true)
     private void voxelshift$adaptDimensions(Pose pose, CallbackInfoReturnable<EntityDimensions> cir) {
         if ((Object) this instanceof Player player) {
+            if (MorphManager.isClientPhysicsSuppressed(player)) return;
             MorphData data = MorphManager.get(player);
             if (!data.isHuman()) {
                 EntityDimensions adapted = MorphManager.computeDimensions(player, data);

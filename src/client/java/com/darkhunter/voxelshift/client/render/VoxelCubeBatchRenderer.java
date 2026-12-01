@@ -12,11 +12,70 @@ import java.util.List;
 
 public final class VoxelCubeBatchRenderer {
     public static final Identifier WHITE_TEXTURE = VoxelShiftMod.id("textures/misc/white.png");
+    public static final Identifier WATER_STILL_TEXTURE = Identifier.withDefaultNamespace("textures/block/water_still.png");
+    public static final Identifier LAVA_STILL_TEXTURE = Identifier.withDefaultNamespace("textures/block/lava_still.png");
 
     public static final class RenderVoxel {
         public float x, y, z;
         public float halfSize;
         public int r, g, b, a;
+    }
+
+    public static void submitFluidCube(
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            boolean isLava,
+            int packedLight,
+            float ageInTicks
+    ) {
+        Identifier tex = isLava ? LAVA_STILL_TEXTURE : WATER_STILL_TEXTURE;
+        int frames = isLava ? 20 : 32;
+        int frame = Math.floorMod((int) (ageInTicks * (isLava ? 0.5F : 0.65F)), frames);
+        float v0 = frame / (float) frames;
+        float v1 = (frame + 1) / (float) frames;
+        int r = isLava ? 255 : 63;
+        int g = isLava ? 255 : 118;
+        int b = isLava ? 255 : 228;
+        int a = isLava ? 248 : 205;
+        int light = isLava ? 0x00F000F0 : packedLight;
+        float wave = net.minecraft.util.Mth.sin(ageInTicks * 0.22F) * 0.035F;
+        float topY = 0.90F + wave;
+
+        collector.submitCustomGeometry(
+                poseStack,
+                isLava ? RenderTypes.entitySolid(tex) : RenderTypes.entityTranslucent(tex),
+                (pose, vc) -> {
+                    float x0 = -0.498F, x1 = 0.498F;
+                    float y0 = 0.002F, y1 = topY;
+                    float z0 = -0.498F, z1 = 0.498F;
+
+                    uvQuad(pose, vc, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, 0.0F, v0, 1.0F, v1, r, g, b, a, light, 0, 1, 0);
+                    uvQuad(pose, vc, x0, y0, z1, x0, y0, z0, x1, y0, z0, x1, y0, z1, 0.0F, v0, 1.0F, v1, (int) (r * 0.72F), (int) (g * 0.72F), (int) (b * 0.72F), a, light, 0, -1, 0);
+                    int sr = (int) (r * 0.88F), sg = (int) (g * 0.88F), sb = (int) (b * 0.88F);
+                    uvQuad(pose, vc, x1, y1, z0, x1, y0, z0, x0, y0, z0, x0, y1, z0, 0.0F, v0, 1.0F, v1, sr, sg, sb, a, light, 0, 0, -1);
+                    uvQuad(pose, vc, x0, y1, z1, x0, y0, z1, x1, y0, z1, x1, y1, z1, 0.0F, v0, 1.0F, v1, sr, sg, sb, a, light, 0, 0, 1);
+                    int wr = (int) (r * 0.80F), wg = (int) (g * 0.80F), wb = (int) (b * 0.80F);
+                    uvQuad(pose, vc, x0, y1, z0, x0, y0, z0, x0, y0, z1, x0, y1, z1, 0.0F, v0, 1.0F, v1, wr, wg, wb, a, light, -1, 0, 0);
+                    uvQuad(pose, vc, x1, y1, z1, x1, y0, z1, x1, y0, z0, x1, y1, z0, 0.0F, v0, 1.0F, v1, wr, wg, wb, a, light, 1, 0, 0);
+                }
+        );
+    }
+
+    private static void uvQuad(
+            PoseStack.Pose pose, VertexConsumer vc,
+            float x0, float y0, float z0,
+            float x1, float y1, float z1,
+            float x2, float y2, float z2,
+            float x3, float y3, float z3,
+            float u0, float v0, float u1, float v1,
+            int r, int g, int b, int a,
+            int light,
+            float nx, float ny, float nz
+    ) {
+        vc.addVertex(pose, x0, y0, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
+        vc.addVertex(pose, x1, y1, z1).setColor(r, g, b, a).setUv(u0, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
+        vc.addVertex(pose, x2, y2, z2).setColor(r, g, b, a).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
+        vc.addVertex(pose, x3, y3, z3).setColor(r, g, b, a).setUv(u1, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, nx, ny, nz);
     }
 
     public static void submitBatch(
@@ -37,27 +96,33 @@ public final class VoxelCubeBatchRenderer {
         final int[] bs = new int[count];
         final int[] as = new int[count];
 
+        boolean allOpaque = true;
+        int visibleCount = 0;
         for (int i = 0; i < count; i++) {
             RenderVoxel v = voxels.get(i);
-            xs[i] = v.x;
-            ys[i] = v.y;
-            zs[i] = v.z;
-            hs[i] = v.halfSize;
-            rs[i] = v.r;
-            gs[i] = v.g;
-            bs[i] = v.b;
-            as[i] = v.a;
+            float h = v.halfSize;
+            int a = v.a;
+            if (h <= 0.001F || a <= 4) continue;
+            if (a < 250) allOpaque = false;
+            xs[visibleCount] = v.x;
+            ys[visibleCount] = v.y;
+            zs[visibleCount] = v.z;
+            hs[visibleCount] = h;
+            rs[visibleCount] = v.r;
+            gs[visibleCount] = v.g;
+            bs[visibleCount] = v.b;
+            as[visibleCount] = a;
+            visibleCount++;
         }
+        if (visibleCount == 0) return;
 
+        final int drawCount = visibleCount;
         collector.submitCustomGeometry(
                 poseStack,
-                RenderTypes.entityTranslucent(WHITE_TEXTURE),
+                allOpaque ? RenderTypes.entitySolid(WHITE_TEXTURE) : RenderTypes.entityTranslucent(WHITE_TEXTURE),
                 (pose, consumer) -> {
-                    for (int i = 0; i < count; i++) {
-                        float h = hs[i];
-                        int a = as[i];
-                        if (h <= 0.001F || a <= 4) continue;
-                        emitCube(pose, consumer, xs[i], ys[i], zs[i], h, rs[i], gs[i], bs[i], a, packedLight);
+                    for (int i = 0; i < drawCount; i++) {
+                        emitCube(pose, consumer, xs[i], ys[i], zs[i], hs[i], rs[i], gs[i], bs[i], as[i], packedLight);
                     }
                 }
         );

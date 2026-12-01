@@ -119,7 +119,10 @@ public final class AdaptiveInstinctManager {
             return true;
         }
 
-        if (player.getMaxHealth() < 60.0F && player.getHealth() <= Math.max(4.0F, player.getMaxHealth() * 0.25F)) {
+        if (player.getMaxHealth() >= 8.0F
+                && player.getHealth() <= player.getMaxHealth() * 0.25F
+                && player.getHealth() < player.getMaxHealth() - 1.0F
+                && MorphManager.isInRecentCombat(player)) {
             triggerReflex(player, EntityTypes.IRON_GOLEM, "§a🛡 Instinct Shift: §fIron Golem §7(Emergency Tank!)");
             return true;
         }
