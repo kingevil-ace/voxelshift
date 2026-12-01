@@ -100,7 +100,11 @@ public final class PolymorphEngine {
         ServerLevel level = caster.level();
 
         MorphData casterPrev = MorphManager.get(caster.getUUID(), false);
-        EntityDisguiseData disguiseForTarget = EntityDisguiseData.fromPlayerMorph(casterPrev, caster.getGameProfile().name());
+        float casterEffScale = Math.abs(casterPrev.morphScale() - 1.0F) > 0.0005F
+                ? casterPrev.morphScale()
+                : MorphData.sanitizeScale(caster.getScale());
+        EntityDisguiseData disguiseForTarget = EntityDisguiseData.fromPlayerMorph(
+                casterPrev.withScale(casterEffScale), caster.getGameProfile().name());
 
         Vec3 casterPos = caster.position();
         float casterYaw = caster.getYRot();
@@ -121,28 +125,34 @@ public final class PolymorphEngine {
 
         if (target instanceof ServerPlayer other) {
             MorphData otherPrev = MorphManager.get(other.getUUID(), false);
+            float otherEffScale = Math.abs(otherPrev.morphScale() - 1.0F) > 0.0005F
+                    ? otherPrev.morphScale()
+                    : MorphData.sanitizeScale(other.getScale());
             if (otherPrev.isHuman()) {
                 MorphManager.morphIntoPlayer(caster, other.getGameProfile().name());
+                MorphManager.setMorphScale(caster, otherEffScale);
             } else {
-                applySwappedState(caster, otherPrev);
+                applySwappedState(caster, otherPrev.withScale(otherEffScale));
             }
             if (casterPrev.isHuman()) {
                 MorphManager.morphIntoPlayer(other, caster.getGameProfile().name());
+                MorphManager.setMorphScale(other, casterEffScale);
             } else {
-                applySwappedState(other, casterPrev);
+                applySwappedState(other, casterPrev.withScale(casterEffScale));
             }
             other.sendOverlayMessage(Component.literal("§b⇄ Swapped appearance with §f" + caster.getName().getString() + "!"));
         } else if (target.getType() != EntityTypes.PLAYER) {
             ModCompatEngine.recordObservedMobEquipment(target);
             EntityDisguiseData targetExisting = EntityDisguiseManager.get(target);
+            float targetNaturalScale = MorphData.sanitizeScale(target.getScale());
             if (targetExisting.isActive()) {
                 applyDisguiseToPlayer(caster, targetExisting);
             } else {
                 Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
                 int worldVariant = MobVariantRegistry.extractVariantIndex(target);
                 MorphManager.morphIntoMobForced(caster, id, worldVariant);
-                if (Math.abs(casterPrev.morphScale() - 1.0F) > 0.05F) {
-                    MorphManager.setMorphScale(caster, 1.0F);
+                if (Math.abs(MorphManager.get(caster.getUUID(), false).morphScale() - targetNaturalScale) > 0.0005F) {
+                    MorphManager.setMorphScale(caster, targetNaturalScale);
                 }
             }
 
@@ -166,12 +176,12 @@ public final class PolymorphEngine {
             case CHIMERA -> {
                 ChimeraSpec ch = d.resolveChimera();
                 if (ch != null) {
-                    MorphManager.morphIntoChimera(player, ch, sc);
+                    MorphManager.morphIntoChimeraForced(player, ch, sc);
                     return;
                 }
             }
             case MOB -> {
-                if (d.entityTypeId() != null) MorphManager.morphIntoMob(player, d.entityTypeId());
+                if (d.entityTypeId() != null) MorphManager.morphIntoMobForced(player, d.entityTypeId(), -1);
             }
             case BLOCK -> MorphManager.morphIntoBlock(player, d.blockState(), player.getYRot());
             case PLAYER, SKIN_IMPRINT -> {
@@ -184,7 +194,7 @@ public final class PolymorphEngine {
             }
             default -> MorphManager.morphIntoHuman(player);
         }
-        if (Math.abs(MorphManager.get(player.getUUID(), false).morphScale() - sc) > 0.05F) {
+        if (Math.abs(MorphManager.get(player.getUUID(), false).morphScale() - sc) > 0.0005F) {
             MorphManager.setMorphScale(player, sc);
         }
     }
@@ -197,11 +207,16 @@ public final class PolymorphEngine {
         } else if (targetState.isPlayerDisguise()) {
             MorphManager.morphIntoPlayer(player, targetState.playerName());
         } else if (targetState.isChimera() && targetState.resolveChimera() != null) {
-            MorphManager.morphIntoChimera(player, targetState.resolveChimera(), targetState.morphScale());
+            MorphManager.morphIntoChimeraForced(player, targetState.resolveChimera(), targetState.morphScale());
+            return;
         } else if (targetState.isPack()) {
             MorphManager.morphIntoPack(player, targetState.packId());
         } else if (targetState.isMob() && targetState.entityTypeId() != null) {
-            MorphManager.morphIntoMob(player, targetState.entityTypeId());
+            MorphManager.morphIntoMobForced(player, targetState.entityTypeId(), targetState.variantIndex());
+        }
+        float sc = targetState != null ? targetState.morphScale() : 1.0F;
+        if (Math.abs(MorphManager.get(player.getUUID(), false).morphScale() - sc) > 0.0005F) {
+            MorphManager.setMorphScale(player, sc);
         }
     }
 

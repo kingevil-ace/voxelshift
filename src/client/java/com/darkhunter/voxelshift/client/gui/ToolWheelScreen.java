@@ -44,7 +44,14 @@ public class ToolWheelScreen extends Screen {
                 new ToolSlice("🎨", "voxelshift.ui.tool.pick", "voxelshift.ui.tool.pick_hint", EssentialUiTheme.ACCENT_PURPLE, true,
                         () -> {
                             Minecraft mc = Minecraft.getInstance();
-                            if (mc != null && mc.gui != null) mc.gui.setScreen(MorphCatalogScreen.forDisguiseBrush());
+                            if (mc != null && mc.gui != null) {
+                                LivingEntity looked = ClientMorphBridge.findLookTarget(com.darkhunter.voxelshift.morph.EntityTargetHelper.DEFAULT_TOOL_RANGE);
+                                if (looked != null && !(looked instanceof net.minecraft.world.entity.player.Player)) {
+                                    mc.gui.setScreen(MorphCatalogScreen.forTargetMobTransform(looked.getId(), looked.getName().getString()));
+                                } else {
+                                    mc.gui.setScreen(MorphCatalogScreen.forDisguiseBrush());
+                                }
+                            }
                         }),
                 new ToolSlice("🧹", "voxelshift.ui.tool.clear", "voxelshift.ui.tool.clear_hint", EssentialUiTheme.ACCENT_ROSE, false,
                         () -> ClientMorphBridge.triggerToolAction(MorphActionPayload.Action.TOOL_DISGUISE_MOB, "CLEAR")),

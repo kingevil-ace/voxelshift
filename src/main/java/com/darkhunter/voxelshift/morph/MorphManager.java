@@ -438,16 +438,26 @@ public final class MorphManager {
     }
 
     public static void morphIntoChimera(ServerPlayer player, ChimeraSpec spec, float rawScale) {
+        morphIntoChimera(player, spec, rawScale, false);
+    }
+
+    public static void morphIntoChimeraForced(ServerPlayer player, ChimeraSpec spec, float rawScale) {
+        morphIntoChimera(player, spec, rawScale, true);
+    }
+
+    private static void morphIntoChimera(ServerPlayer player, ChimeraSpec spec, float rawScale, boolean bypassUnlockCheck) {
         if (spec == null || spec.resolveBody() == null) {
             morphIntoHuman(player);
             return;
         }
-        Identifier lockedDonor = findFirstLockedChimeraDonor(player, spec);
-        if (lockedDonor != null) {
-            EntityType<?> lt = BuiltInRegistries.ENTITY_TYPE.getValue(lockedDonor);
-            Component name = lt != null ? lt.getDescription() : Component.literal(lockedDonor.getPath());
-            player.sendOverlayMessage(Component.translatable("voxelshift.msg.chimera_part_locked", name));
-            return;
+        if (!bypassUnlockCheck) {
+            Identifier lockedDonor = findFirstLockedChimeraDonor(player, spec);
+            if (lockedDonor != null) {
+                EntityType<?> lt = BuiltInRegistries.ENTITY_TYPE.getValue(lockedDonor);
+                Component name = lt != null ? lt.getDescription() : Component.literal(lockedDonor.getPath());
+                player.sendOverlayMessage(Component.translatable("voxelshift.msg.chimera_part_locked", name));
+                return;
+            }
         }
         MorphData prev = get(player.getUUID(), false);
         float scale = rawScale > 0.0F ? MorphData.sanitizeScale(rawScale) : prev.morphScale();

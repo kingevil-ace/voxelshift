@@ -438,6 +438,79 @@ public final class VoxelShift47Tester {
             }
             case 11 -> {
                 grabShot(mc, "47_11_illusioner_idle.png");
+                runOnServer(server, sp -> {
+                    ServerLevel lvl = sp.level();
+                    var slime = EntityTypes.SLIME.create(lvl, EntitySpawnReason.COMMAND);
+                    if (slime != null) {
+                        slime.setSize(2, true);
+                        slime.setPos(arenaOrigin.getX() + 2.5, arenaOrigin.getY(), arenaOrigin.getZ() + 2.5);
+                        lvl.addFreshEntity(slime);
+                        com.darkhunter.voxelshift.morph.EntityDisguiseManager.applyDisguise(
+                                sp, slime, com.darkhunter.voxelshift.morph.EntityDisguiseData.mob(
+                                        BuiltInRegistries.ENTITY_TYPE.getKey(EntityTypes.COW)));
+                        boolean sup = com.darkhunter.voxelshift.morph.EntityDisguiseManager.shouldSuppressNativeHop(slime);
+                        double sx0 = slime.getX(), sz0 = slime.getZ();
+                        double maxVy = 0.0;
+                        slime.setOnGround(true);
+                        slime.jumpFromGround();
+                        maxVy = Math.max(maxVy, slime.getDeltaMovement().y);
+                        for (int t = 0; t < 25; t++) {
+                            com.darkhunter.voxelshift.morph.EntityDisguiseManager.tickDisguisedMobs(lvl);
+                            slime.setPos(slime.getX() + slime.getDeltaMovement().x, slime.getY(), slime.getZ() + slime.getDeltaMovement().z);
+                            slime.jumpFromGround();
+                            maxVy = Math.max(maxVy, slime.getDeltaMovement().y);
+                        }
+                        double walked = Math.hypot(slime.getX() - sx0, slime.getZ() - sz0);
+                        check("T18_SLIME_DISGUISED_AS_COW_NO_HOP", sup && maxVy <= 0.12 && walked > 0.25,
+                                String.format("suppress=%s maxVy=%.2f walked=%.2f", sup, maxVy, walked));
+                        slime.discard();
+                    }
+
+                    MorphManager.morphIntoHuman(sp);
+                    MorphManager.setMorphScale(sp, 4.5F);
+                    var golem = EntityTypes.IRON_GOLEM.create(lvl, EntitySpawnReason.COMMAND);
+                    if (golem != null) {
+                        golem.setPos(arenaOrigin.getX() + 0.5, arenaOrigin.getY(), arenaOrigin.getZ() - 4.5);
+                        golem.setNoAi(true);
+                        lvl.addFreshEntity(golem);
+                        com.darkhunter.voxelshift.morph.PolymorphEngine.swapAppearanceWithEntity(sp, golem, true);
+                        var gd = com.darkhunter.voxelshift.morph.EntityDisguiseManager.get(golem);
+                        boolean carriedScale = gd.isActive() && Math.abs(gd.scale() - 4.5F) < 0.05F
+                                && golem.getBbHeight() > 6.0F && golem.getMaxHealth() > 140.0F;
+                        boolean playerResetToOne = Math.abs(MorphManager.get(sp).morphScale() - 1.0F) < 0.05F;
+                        com.darkhunter.voxelshift.morph.PolymorphEngine.swapAppearanceWithEntity(sp, golem, false);
+                        boolean playerGotScaleBack = Math.abs(MorphManager.get(sp).morphScale() - 4.5F) < 0.05F;
+                        check("T19_BIG_SCALE_BODY_SWAP_CARRIES_SCALE",
+                                carriedScale && playerResetToOne && playerGotScaleBack,
+                                String.format("golemScale=%.2f golemH=%.2f golemHp=%.1f backScale=%.2f",
+                                        gd.scale(), golem.getBbHeight(), golem.getMaxHealth(), MorphManager.get(sp).morphScale()));
+
+                        MorphManager.setMorphScale(sp, 3.0F);
+                        MorphManager.morphIntoHuman(sp);
+                        com.darkhunter.voxelshift.morph.PolymorphEngine.swapAppearanceWithEntity(sp, golem, false);
+                        golem.setAggressive(true);
+                        golem.teleportTo(arenaOrigin.getX() + 0.5, arenaOrigin.getY(), arenaOrigin.getZ() - 5.5);
+                        golem.setYRot(0.0F);
+                        golem.yBodyRot = 0.0F;
+                        golem.setYHeadRot(0.0F);
+                        sp.teleportTo(arenaOrigin.getX() + 0.5, arenaOrigin.getY(), arenaOrigin.getZ() + 2.5);
+                        sp.setYRot(180.0F);
+                        sp.setXRot(-10.0F);
+                        sp.connection.teleport(arenaOrigin.getX() + 0.5, arenaOrigin.getY(), arenaOrigin.getZ() + 2.5, 180.0F, -10.0F);
+                        check("T20_PLAYER_DISGUISE_SCALE_AND_ARMS_READY",
+                                Math.abs(com.darkhunter.voxelshift.morph.EntityDisguiseManager.get(golem).scale() - 3.0F) < 0.05F,
+                                "golem disguised scale=" + com.darkhunter.voxelshift.morph.EntityDisguiseManager.get(golem).scale());
+                    }
+                });
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                stage = 12;
+                waitTicks = 22;
+            }
+            case 12 -> {
+                var scr = com.darkhunter.voxelshift.client.gui.MorphCatalogScreen.forTargetMobTransform(999, "Slime");
+                check("T21_DIRECT_TARGET_TRANSFORM_SCREEN", scr != null && scr.isDisguiseBrushPickerMode(),
+                        "forTargetMobTransform ready=" + (scr != null));
+                grabShot(mc, "47_12_giant_golem_player_disguise_arms.png");
                 writeReportAndExit(mc);
                 stage = 99;
             }
@@ -447,7 +520,7 @@ public final class VoxelShift47Tester {
 
     private static void writeReportAndExit(Minecraft mc) {
         StringBuilder sb = new StringBuilder();
-        sb.append("=== VOXELSHIFT 4.7.0 FOCUSED FEATURE TEST REPORT ===\n");
+        sb.append("=== VOXELSHIFT 4.7.1 FOCUSED FEATURE TEST REPORT ===\n");
         sb.append("PASSED: ").append(passed).append(" | FAILED: ").append(failed).append("\n\n");
         for (String line : REPORT) sb.append(line).append("\n");
         VoxelShiftMod.LOGGER.info("\n{}", sb);

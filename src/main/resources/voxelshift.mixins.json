@@ -10,6 +10,7 @@
 		"BlockCollisionMixin",
 		"EntityTraitsMixin",
 		"LivingEntityTraitsMixin",
+		"CubeMobLocomotionMixin",
 		"MobStealthMixin",
 		"IronGolemFactionMixin",
 		"WardenBlockIgnoreMixin"

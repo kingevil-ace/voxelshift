@@ -153,7 +153,12 @@ public record EntityDisguiseData(
             case BLOCK -> EntityDimensions.scalable(0.94F, 0.96F).withEyeHeight(0.75F);
             case MOB -> {
                 EntityType<?> t = resolveEntityType();
-                yield t != null ? t.getDimensions() : null;
+                if (t == null) yield null;
+                EntityDimensions d = t.getDimensions();
+                if (t == EntityTypes.SLIME || t == EntityTypes.MAGMA_CUBE || t == EntityTypes.SULFUR_CUBE) {
+                    yield d.scale(2.0F);
+                }
+                yield d;
             }
             case CHIMERA -> {
                 ChimeraSpec ch = resolveChimera();
@@ -195,7 +200,7 @@ public record EntityDisguiseData(
     }
 
     public String encodeWire() {
-        String sfx = Math.abs(scale - 1.0F) > 0.05F ? String.format(Locale.US, "@%.2f", scale) : "";
+        String sfx = Math.abs(scale - 1.0F) > 0.0001F ? String.format(Locale.US, "@%.4f", scale) : "";
         return switch (kind) {
             case NONE -> "";
             case MOB -> "mob:" + (entityTypeId != null ? entityTypeId : "") + sfx;

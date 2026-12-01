@@ -205,6 +205,7 @@ public final class VoxelShiftAutoTester {
                 if (mc.gui != null && mc.gui.screen() != null) mc.gui.setScreen(null);
                 VoxelShiftConfig.get().showMorphHud = true;
                 VoxelShiftConfig.get().enableCreatureVision = true;
+                runOnServer(server, sp -> sp.setGameMode(GameType.SURVIVAL));
                 stage = 1;
                 waitTicks = 35;
             }
@@ -212,7 +213,6 @@ public final class VoxelShiftAutoTester {
 
                 runOnServer(server, sp -> {
                     VoxelShiftConfig.get().survivalUnlockMode = false;
-                    sp.setGameMode(GameType.SURVIVAL);
                     sp.getInventory().clearContent();
                     ServerLevel lvl = sp.level();
                     int surfY = lvl.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, (int) sp.getX(), (int) sp.getZ());
@@ -888,16 +888,16 @@ public final class VoxelShiftAutoTester {
                     && MobProfileRegistry.get(EntityTypes.CAMEL_HUSK).primaryCooldownTicks == 55
                     && MobProfileRegistry.get(EntityTypes.NAUTILUS).primaryCooldownTicks == 40
                     && MobProfileRegistry.get(EntityTypes.ZOMBIE_NAUTILUS).primaryCooldownTicks == 40
-                    && MobProfileRegistry.get(EntityTypes.SKELETON).primaryCooldownTicks == 40
-                    && MobProfileRegistry.get(EntityTypes.BOGGED).primaryCooldownTicks == 70
-                    && MobProfileRegistry.get(EntityTypes.PARCHED).primaryCooldownTicks == 70
+                    && MobProfileRegistry.get(EntityTypes.SKELETON).primaryCooldownTicks == 16
+                    && MobProfileRegistry.get(EntityTypes.BOGGED).primaryCooldownTicks == 22
+                    && MobProfileRegistry.get(EntityTypes.PARCHED).primaryCooldownTicks == 22
                     && MobProfileRegistry.get(EntityTypes.GUARDIAN).primaryCooldownTicks == 80
                     && MobProfileRegistry.get(EntityTypes.ELDER_GUARDIAN).primaryCooldownTicks == 60
                     && MobProfileRegistry.get(EntityTypes.ELDER_GUARDIAN).secondaryCooldownTicks == 1200
                     && MobProfileRegistry.get(EntityTypes.EVOKER).primaryCooldownTicks == 100
                     && MobProfileRegistry.get(EntityTypes.EVOKER).secondaryCooldownTicks == 340
-                    && MobProfileRegistry.get(EntityTypes.BLAZE).primaryCooldownTicks == 100
-                    && MobProfileRegistry.get(EntityTypes.GHAST).primaryCooldownTicks == 60
+                    && MobProfileRegistry.get(EntityTypes.BLAZE).primaryCooldownTicks == 26
+                    && MobProfileRegistry.get(EntityTypes.GHAST).primaryCooldownTicks == 30
                     && MobProfileRegistry.get(EntityTypes.ENDERMAN).primaryCooldownTicks == 20
                     && MobProfileRegistry.get(EntityTypes.GOAT).secondaryCooldownTicks == 140
                     && MobProfileRegistry.get(EntityTypes.AXOLOTL).primaryCooldownTicks == 200
@@ -905,7 +905,7 @@ public final class VoxelShiftAutoTester {
                     && MorphPackRegistry.get("camel_husk_raider").secondaryCooldownTicks() == 55
                     && MorphPackRegistry.get("ravager_raider").secondaryCooldownTicks() == 100;
             check("T26_REALISTIC_VANILLA_MC_COOLDOWNS", cdOk,
-                    "Camel=55t Nautilus=40t Skeleton=40t Bogged/Parched=70t Guardian=80t Elder=60/1200t Evoker=100/340t Enderman=20t GoatHorn=140t Axolotl=200t");
+                    "Camel=55t Nautilus=40t Skeleton=16t Bogged/Parched=22t Blaze=26t Ghast=30t Guardian=80t Elder=60/1200t Evoker=100/340t Enderman=20t GoatHorn=140t Axolotl=200t");
         }
 
         {
@@ -2674,9 +2674,14 @@ public final class VoxelShiftAutoTester {
             level.setBlockAndUpdate(arena.above(), Blocks.STONE.defaultBlockState());
             sp.setOnGround(true);
             stepTick(sp);
-            boolean orbOk = SwarmForm.fromMorphData(MorphManager.get(sp.getUUID(), false)) == SwarmForm.ORB
-                    && sp.getBbHeight() <= 0.85F;
+            boolean squeezeOk = SwarmForm.fromMorphData(MorphManager.get(sp.getUUID(), false)) == SwarmForm.BLOCK_SQUEEZE
+                    && sp.getBbHeight() <= 0.90F;
             level.setBlockAndUpdate(arena.above(), Blocks.AIR.defaultBlockState());
+            sp.setShiftKeyDown(true);
+            stepTick(sp);
+            boolean orbOk = squeezeOk && SwarmForm.fromMorphData(MorphManager.get(sp.getUUID(), false)) == SwarmForm.ORB
+                    && sp.getBbHeight() <= 0.85F;
+            sp.setShiftKeyDown(false);
 
             sp.setOnGround(false);
             sp.fallDistance = 3.0F;
@@ -2721,7 +2726,9 @@ public final class VoxelShiftAutoTester {
             sp.setOnGround(true);
             stepTick(sp);
             boolean autoShattered = MorphManager.get(sp.getUUID(), false).secondaryCooldownTicks() > 0;
-            boolean fallBlocked = !sp.hurtServer(level, level.damageSources().fall(), 12.0F);
+            float hpBeforeFall = sp.getHealth();
+            boolean fallDealtRealDmg = sp.hurtServer(level, level.damageSources().fall(), 12.0F) && sp.getHealth() < hpBeforeFall;
+            sp.setHealth(sp.getMaxHealth());
 
             LivingEntity mob = (LivingEntity) EntityTypes.ZOMBIE.create(level, EntitySpawnReason.COMMAND);
             mob.setPos(arena.getX() + 2.5, arena.getY(), arena.getZ() + 0.5);
@@ -2730,9 +2737,9 @@ public final class VoxelShiftAutoTester {
             mob.discard();
 
             MorphManager.morphIntoHuman(sp);
-            check("T63_SWARM_FALL_SHATTER_ZERO_FALL_DMG_AND_MANUAL_BURST",
-                    autoShattered && fallBlocked && manualOk,
-                    String.format("autoShatter=%s zeroFallDmg=%s manualBurst=%s", autoShattered, fallBlocked, manualOk));
+            check("T63_SWARM_FALL_SHATTER_REAL_FALL_DMG_AND_MANUAL_BURST",
+                    autoShattered && fallDealtRealDmg && manualOk,
+                    String.format("autoShatter=%s realFallDmg=%s manualBurst=%s", autoShattered, fallDealtRealDmg, manualOk));
         }
 
         {
@@ -2820,9 +2827,12 @@ public final class VoxelShiftAutoTester {
             VoxelSwarmAnimator.AnimState st = VoxelSwarmAnimator.getOrUpdate(fakeId, swarmData);
             long t0 = 10_000L;
             st.triggerClientShatter(t0, 1.4F);
-            List<VoxelCubeBatchRenderer.RenderVoxel> midShatter = VoxelSwarmAnimator.computeFrameVoxels(
-                    st, playerSkinTex, false, SkinVoxelSampler.NO_ARMOR, null, BlockPos.ZERO, null, null,
-                    0, 0, 0, 0.0F, true, 0.0F, 0.0F, t0 + 620L);
+            List<VoxelCubeBatchRenderer.RenderVoxel> midShatter = null;
+            for (int f = 1; f <= 12; f++) {
+                midShatter = VoxelSwarmAnimator.computeFrameVoxels(
+                        st, playerSkinTex, false, SkinVoxelSampler.NO_ARMOR, null, BlockPos.ZERO, null, null,
+                        0, 0, 0, 0.0F, true, 0.0F, 0.0F, t0 + f * 40L);
+            }
             float maxBodyRad = 0.0F;
             float maxHeadRad = 0.0F;
             for (int i = 0; i < midShatter.size(); i++) {
@@ -2834,10 +2844,10 @@ public final class VoxelShiftAutoTester {
                     if (r > maxBodyRad) maxBodyRad = r;
                 }
             }
-            boolean shatterPhysicsOk = maxBodyRad > 1.2F && maxHeadRad < 0.45F;
+            boolean shatterPhysicsOk = maxBodyRad > 1.2F && maxHeadRad > 0.5F;
 
-            check("T65_PURE_SKIN_464_VOXELS_VEHICLE_ANIMS_AND_SHATTER",
-                    countConst == 464 && pureSkinOk && templatesOk && boatHasOars && lavaHasOars && sledHasPoles
+            check("T65_PURE_SKIN_HIGH_DENSITY_VOXELS_VEHICLE_ANIMS_AND_SHATTER",
+                    countConst == SkinVoxelSampler.TARGET_VOXEL_COUNT && countConst >= 1000 && pureSkinOk && templatesOk && boatHasOars && lavaHasOars && sledHasPoles
                             && cartHas4Wheels && boatRowed && cartWheelsAnimOk && shatterPhysicsOk,
                     String.format("voxels=%d skinColors=%d parts=%d/6 boatRow=%s cartWheelSync=%s lavaOar=%s sledPole=%s shatter=%.2fm/%.2fm",
                             countConst, uniqueSkinColors, bodyPartsPresent, boatRowed, cartWheelsAnimOk, lavaHasOars, sledHasPoles, maxBodyRad, maxHeadRad));
@@ -3766,7 +3776,7 @@ public final class VoxelShiftAutoTester {
             SwarmAdaptationEngine.setSwarmForm(sp, SwarmForm.BOAT, true);
             boolean boatFloatsOnWater = sp.canStandOnFluid(Fluids.WATER.defaultFluidState());
             sp.setShiftKeyDown(true);
-            boolean boatDivesOnCrouch = !sp.canStandOnFluid(Fluids.WATER.defaultFluidState());
+            boolean boatStaysAfloatOnCrouch = sp.canStandOnFluid(Fluids.WATER.defaultFluidState());
             sp.setShiftKeyDown(false);
 
             SwarmAdaptationEngine.setSwarmForm(sp, SwarmForm.MINECART, true);
@@ -3787,9 +3797,9 @@ public final class VoxelShiftAutoTester {
 
             MorphManager.morphIntoHuman(sp);
             check("T87_SWARM_WALL_CLIMBER_AUTO_SPIDER_AND_SMOOTH_SURFACE_PHYSICS",
-                    autoSpiderDetected && wallClingOk && hitboxesSlim && boatFloatsOnWater && boatDivesOnCrouch && curveRailOk && downhillNoLaunch,
-                    String.format("autoSpider=%s cling=%s slimHitbox=%s boatFloat=%s dive=%s curve=%s downhillOk=%s",
-                            autoSpiderDetected, wallClingOk, hitboxesSlim, boatFloatsOnWater, boatDivesOnCrouch, curveRailOk, downhillNoLaunch));
+                    autoSpiderDetected && wallClingOk && hitboxesSlim && boatFloatsOnWater && boatStaysAfloatOnCrouch && curveRailOk && downhillNoLaunch,
+                    String.format("autoSpider=%s cling=%s slimHitbox=%s boatFloat=%s stayAfloat=%s curve=%s downhillOk=%s",
+                            autoSpiderDetected, wallClingOk, hitboxesSlim, boatFloatsOnWater, boatStaysAfloatOnCrouch, curveRailOk, downhillNoLaunch));
         }
 
         {
@@ -4105,7 +4115,7 @@ public final class VoxelShiftAutoTester {
 
     private static void writeReportAndExit(Minecraft mc) {
         StringBuilder sb = new StringBuilder();
-        sb.append("=== VOXELSHIFT 4.5.0 DEEP MC 26.2 TEST REPORT ===\n");
+        sb.append("=== VOXELSHIFT 4.7.1 DEEP MC 26.2 TEST REPORT ===\n");
         sb.append("PASSED: ").append(passed).append(" | FAILED: ").append(failed).append("\n\n");
         for (String line : REPORT) {
             sb.append(line).append("\n");

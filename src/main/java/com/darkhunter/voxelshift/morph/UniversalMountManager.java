@@ -164,11 +164,11 @@ public final class UniversalMountManager {
                 if (forward > 0.1F) {
                     moveX = look.x * baseSpeed + cos * strafe * baseSpeed * 0.55;
                     moveZ = look.z * baseSpeed + sin * strafe * baseSpeed * 0.55;
-                    vy = jump ? Math.max(0.38, look.y * baseSpeed + 0.25) : Mth.clamp(look.y * baseSpeed, -0.52, 0.52);
+                    vy = jump ? Math.max(0.46, look.y * baseSpeed + 0.28) : Mth.clamp(look.y * baseSpeed, -0.52, 0.52);
                 } else if (forward < -0.1F) {
-                    vy = jump ? 0.34 : 0.0;
+                    vy = jump ? 0.42 : 0.0;
                 } else {
-                    vy = jump ? 0.38 : 0.0;
+                    vy = jump ? 0.46 : 0.0;
                 }
             } else if (jump) {
                 vy = 0.36;
@@ -195,10 +195,10 @@ public final class UniversalMountManager {
             vy = 0.50;
         }
 
-        double lerpRate = isPhantom ? 0.42 : 0.55;
+        double lerpRate = isPhantom ? 0.52 : 0.55;
         double nextX = mag > 0.001 ? Mth.lerp(lerpRate, curVel.x, moveX) : curVel.x * (isPhantom ? 0.84 : 0.72);
         double nextZ = mag > 0.001 ? Mth.lerp(lerpRate, curVel.z, moveZ) : curVel.z * (isPhantom ? 0.84 : 0.72);
-        double nextY = isPhantom ? Mth.lerp(0.38, curVel.y, vy) : vy;
+        double nextY = isPhantom ? Mth.lerp(0.55, curVel.y, vy) : vy;
         mount.setDeltaMovement(nextX, nextY, nextZ);
         if (isDragon) {
             mount.setPos(mount.getX() + nextX, mount.getY() + nextY, mount.getZ() + nextZ);

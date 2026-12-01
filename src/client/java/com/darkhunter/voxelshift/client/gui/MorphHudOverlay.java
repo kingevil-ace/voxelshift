@@ -306,6 +306,7 @@ public final class MorphHudOverlay {
         String kH = keyTag(VoxelShiftClient.keyQuickSwap, "H");
         String kJ = keyTag(VoxelShiftClient.keyQuickPossess, "J");
         String kK = keyTag(VoxelShiftClient.keyQuickRide, "K");
+        String kL = keyTag(VoxelShiftClient.keyTransformMob, "L");
         String kU = keyTag(VoxelShiftClient.keyKeyGuide, "U");
         String kM = keyTag(VoxelShiftClient.keyOpenMenu, "M");
         String kN = keyTag(VoxelShiftClient.keyAbsorbTarget, "N");
@@ -336,6 +337,7 @@ public final class MorphHudOverlay {
             rows.add(new String[]{kH, tr("voxelshift.keys.h", "Shape Swap | Sh: Body+Pos")});
             rows.add(new String[]{kJ, tr("voxelshift.keys.j", "Possess/Out | Sh: Disguise Mob")});
             rows.add(new String[]{kK, tr("voxelshift.keys.k", "Ride Any | Sh: DNA Fuse")});
+            rows.add(new String[]{kL, tr("voxelshift.keys.l", "Transform Mob | Sh: Repeat")});
 
             rows.add(new String[]{"HDR", "§d▸ " + tr("voxelshift.keys.sec_morph", "MORPH & STUDIO")});
             rows.add(new String[]{kM, tr("voxelshift.keys.m", "Morph Studio | Sh: Chimera Lab")});
@@ -406,8 +408,10 @@ public final class MorphHudOverlay {
                     + "  §7[Sh+" + kJ + "] " + tr("voxelshift.keys.short.disguise", "Disguise"));
             lines.add("§e[" + kK + "] §f" + tr("voxelshift.keys.short.ride", "Ride")
                     + "  §7[Sh+" + kK + "] " + tr("voxelshift.keys.short.fuse", "Fuse"));
-            lines.add("§e[" + kN + "] §f" + tr("voxelshift.keys.short.absorb", "Copy")
-                    + "  §e[" + kG + "] §f" + tr("voxelshift.keys.short.tools", "Tools"));
+            lines.add("§e[" + kL + "] §f" + tr("voxelshift.keys.short.transform", "Transform")
+                    + "  §e[" + kN + "] §f" + tr("voxelshift.keys.short.absorb", "Copy"));
+            lines.add("§e[" + kG + "] §f" + tr("voxelshift.keys.short.tools", "Tools")
+                    + "  §7[Sh+" + kL + "] " + tr("voxelshift.keys.short.disguise", "Disguise"));
         } else if (possessing) {
             accent = EssentialUiTheme.ACCENT_PURPLE;
             header = "§d👁 " + trim(font, PossessionManager.getHostName(mc.player.getUUID()), w - 26);

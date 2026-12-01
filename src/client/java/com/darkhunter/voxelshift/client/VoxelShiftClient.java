@@ -89,6 +89,7 @@ public class VoxelShiftClient implements ClientModInitializer {
     public static KeyMapping keyQuickSwap;
     public static KeyMapping keyQuickPossess;
     public static KeyMapping keyQuickRide;
+    public static KeyMapping keyTransformMob;
     public static KeyMapping keyKeyGuide;
 
     private boolean sentUnlockOnJump = false;
@@ -143,6 +144,8 @@ public class VoxelShiftClient implements ClientModInitializer {
                 "key.voxelshift.quick_possess", GLFW.GLFW_KEY_J, CATEGORY));
         keyQuickRide = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.voxelshift.quick_ride", GLFW.GLFW_KEY_K, CATEGORY));
+        keyTransformMob = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.voxelshift.transform_mob", GLFW.GLFW_KEY_L, CATEGORY));
         keyKeyGuide = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.voxelshift.key_guide", GLFW.GLFW_KEY_U, CATEGORY));
 
@@ -422,6 +425,18 @@ public class VoxelShiftClient implements ClientModInitializer {
                             ? MorphActionPayload.Action.TOOL_FUSE_MOB
                             : MorphActionPayload.Action.TOOL_UNIVERSAL_RIDE,
                     "");
+        }
+        while (keyTransformMob.consumeClick()) {
+            if (client.player.isShiftKeyDown()) {
+                ClientMorphBridge.triggerToolAction(MorphActionPayload.Action.TOOL_DISGUISE_MOB, "");
+            } else if (client.gui != null) {
+                LivingEntity looked = ClientMorphBridge.findLookTarget(EntityTargetHelper.DEFAULT_TOOL_RANGE);
+                if (looked != null && !(looked instanceof Player)) {
+                    client.gui.setScreen(MorphCatalogScreen.forTargetMobTransform(looked.getId(), looked.getName().getString()));
+                } else {
+                    client.gui.setScreen(MorphCatalogScreen.forDisguiseBrush());
+                }
+            }
         }
         while (keyKeyGuide.consumeClick()) {
             VoxelShiftConfig cfg = VoxelShiftConfig.get();

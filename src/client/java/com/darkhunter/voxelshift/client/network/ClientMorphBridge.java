@@ -122,8 +122,10 @@ public final class ClientMorphBridge {
                     }
                     default -> applyLocalAction(MorphActionPayload.morphMob(BuiltInRegistries.ENTITY_TYPE.getKey(target.getType())));
                 }
+                applyLocalAction(MorphActionPayload.setScale(existingOnTarget.scale()));
             } else {
                 applyLocalAction(MorphActionPayload.morphMob(BuiltInRegistries.ENTITY_TYPE.getKey(target.getType())));
+                applyLocalAction(MorphActionPayload.setScale(1.0F));
             }
         }
 
@@ -136,6 +138,25 @@ public final class ClientMorphBridge {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null) return null;
         return com.darkhunter.voxelshift.morph.EntityTargetHelper.findLookTarget(mc.player, range, true);
+    }
+
+    public static void transformSpecificMob(int targetEntityId, EntityDisguiseData disguise) {
+        if (targetEntityId <= 0 || disguise == null || !disguise.isActive()) return;
+        setLocalBrushPreset(disguise);
+        Minecraft mc = Minecraft.getInstance();
+        if (!isLocalMode()) {
+            sendAction(MorphActionPayload.setBrushDisguise(disguise.encodeWire()));
+            sendAction(MorphActionPayload.toolAction(MorphActionPayload.Action.TOOL_DISGUISE_MOB, targetEntityId, disguise.encodeWire()));
+            return;
+        }
+        if (mc != null && mc.level != null && mc.player != null) {
+            net.minecraft.world.entity.Entity e = mc.level.getEntity(targetEntityId);
+            if (e instanceof net.minecraft.world.entity.LivingEntity lv && !(lv instanceof Player)) {
+                EntityDisguiseManager.setClientDisguise(lv.getUUID(), disguise);
+                lv.refreshDimensions();
+                mc.player.sendOverlayMessage(Component.literal("§b[LOCAL] 🎭 Transformed " + lv.getName().getString() + " → " + disguise.describe()));
+            }
+        }
     }
 
     public static void triggerToolAction(MorphActionPayload.Action action, String param) {
@@ -201,6 +222,7 @@ public final class ClientMorphBridge {
 
     private static void syncModeWithCurrentWorld(Minecraft mc) {
         if (mc == null || mc.player == null) return;
+        if ("1".equals(System.getenv("VOXELSHIFT_AUTOTEST"))) return;
         boolean mp = com.darkhunter.voxelshift.client.gui.MorphCatalogScreen.isMultiplayerServerClient(mc);
         VoxelShiftConfig cfg = VoxelShiftConfig.get();
         if (pendingWorldModeSync) {

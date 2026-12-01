@@ -158,6 +158,8 @@ public class MorphCatalogScreen extends Screen {
     private boolean pendingSpecialToggle = false;
     private String stageNotice = "";
     private long stageNoticeUntilMs = 0L;
+    private int directTransformEntityId = 0;
+    private String directTransformTargetName = "";
 
     public MorphCatalogScreen() {
         super(Component.translatable("voxelshift.ui.studio_title"));
@@ -176,6 +178,14 @@ public class MorphCatalogScreen extends Screen {
     public static MorphCatalogScreen forDisguiseBrush() {
         MorphCatalogScreen scr = new MorphCatalogScreen(Tab.ALL_MOBS);
         scr.disguiseBrushPickerMode = true;
+        return scr;
+    }
+
+    public static MorphCatalogScreen forTargetMobTransform(int entityId, String targetName) {
+        MorphCatalogScreen scr = new MorphCatalogScreen(Tab.ALL_MOBS);
+        scr.disguiseBrushPickerMode = true;
+        scr.directTransformEntityId = entityId;
+        scr.directTransformTargetName = targetName != null ? targetName : "Mob";
         return scr;
     }
 
@@ -730,7 +740,7 @@ public class MorphCatalogScreen extends Screen {
                 EssentialUiTheme.ACCENT_COBALT, EssentialUiTheme.ACCENT_COBALT_HI);
         graphics.text(this.font, "§lV", railX + 9, panelY + 14, 0xFFFFFFFF);
         graphics.text(this.font, "§lVOXEL", railX + 22, panelY + 11, EssentialUiTheme.TEXT_PRIMARY);
-        graphics.text(this.font, "§7v4.7" + (ClientMorphBridge.isLocalMode() ? " §bLoc" : ""), railX + 22, panelY + 20, EssentialUiTheme.TEXT_MUTED);
+        graphics.text(this.font, "§7v4.7.1" + (ClientMorphBridge.isLocalMode() ? " §bLoc" : ""), railX + 22, panelY + 20, EssentialUiTheme.TEXT_MUTED);
 
         for (int i = 0; i < RAIL_TABS.length && i < railTabRects.size(); i++) {
             Tab t = RAIL_TABS[i];
@@ -950,7 +960,13 @@ public class MorphCatalogScreen extends Screen {
                 || (!disguiseBrushPickerMode && selectedEntry == null && scaleDiffersFromCurrent);
         String ctaLabel;
         if (disguiseBrushPickerMode) {
-            ctaLabel = selectedEntry != null ? I18n.get("voxelshift.ui.cta_brush_load") : I18n.get("voxelshift.ui.cta_brush_pick");
+            if (directTransformEntityId > 0) {
+                ctaLabel = selectedEntry != null
+                        ? I18n.get("voxelshift.ui.cta_transform_mob", directTransformTargetName)
+                        : I18n.get("voxelshift.ui.cta_transform_pick", directTransformTargetName);
+            } else {
+                ctaLabel = selectedEntry != null ? I18n.get("voxelshift.ui.cta_brush_load") : I18n.get("voxelshift.ui.cta_brush_pick");
+            }
         } else if (selectedEntry != null) {
             ctaLabel = selectedUnlocked ? I18n.get("voxelshift.ui.cta_morph_now") : I18n.get("voxelshift.ui.cta_locked");
         } else if (scaleDiffersFromCurrent) {
@@ -1396,6 +1412,7 @@ public class MorphCatalogScreen extends Screen {
         }
         if (swapBtnRect != null && swapBtnRect.contains(mx, my)) {
             playClick(1.25F);
+            if (userPickedScale) ClientMorphBridge.sendAction(MorphActionPayload.setScale(pendingScale));
             ClientMorphBridge.triggerLookTargetSwap();
             onClose();
             return true;
@@ -1613,8 +1630,12 @@ public class MorphCatalogScreen extends Screen {
 
     private void loadDisguiseOntoBrush(EntityDisguiseData disguise) {
         playClick(1.35F);
-        ClientMorphBridge.setLocalBrushPreset(disguise);
-        ClientMorphBridge.sendAction(MorphActionPayload.setBrushDisguise(disguise.encodeWire()));
+        if (directTransformEntityId > 0) {
+            ClientMorphBridge.transformSpecificMob(directTransformEntityId, disguise);
+        } else {
+            ClientMorphBridge.setLocalBrushPreset(disguise);
+            ClientMorphBridge.sendAction(MorphActionPayload.setBrushDisguise(disguise.encodeWire()));
+        }
         onClose();
     }
 

@@ -327,7 +327,7 @@ public class VoxelShiftMod implements ModInitializer {
             MorphManager.syncToTrackingAndSelf(newPlayer, cur);
         });
 
-        LOGGER.info("VoxelShift 4.0 by DarkHunter initialized ({} creatures, {} rider packs, {} presets).",
+        LOGGER.info("VoxelShift 4.7.1 by DarkHunter initialized ({} creatures, {} rider packs, {} presets).",
                 MobProfileRegistry.getAllMorphableCreatures().size(),
                 MorphPackRegistry.getAll().size(),
                 MorphPresetManager.getAll().size());

@@ -108,12 +108,15 @@ public final class PossessionManager {
         player.setYRot(tyaw);
 
         boolean applySkinImprint = true;
+        float hostScale = activeDisguise.isActive()
+                ? activeDisguise.scale()
+                : MorphData.sanitizeScale(target.getScale());
         if (activeDisguise.isActive() && activeDisguise.kind() != EntityDisguiseData.Kind.SKIN_IMPRINT) {
             switch (activeDisguise.kind()) {
                 case CHIMERA -> {
                     ChimeraSpec ch = activeDisguise.resolveChimera();
                     if (ch != null) {
-                        MorphManager.morphIntoChimera(player, ch, activeDisguise.scale());
+                        MorphManager.morphIntoChimeraForced(player, ch, activeDisguise.scale());
                     } else {
                         Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
                         MorphManager.morphIntoMobForced(player, id, worldVariant);
@@ -124,22 +127,13 @@ public final class PossessionManager {
                             ? activeDisguise.entityTypeId()
                             : BuiltInRegistries.ENTITY_TYPE.getKey(type);
                     MorphManager.morphIntoMobForced(player, mid, -1);
-                    if (Math.abs(activeDisguise.scale() - 1.0F) > 0.05F) {
-                        MorphManager.setMorphScale(player, activeDisguise.scale());
-                    }
                 }
                 case BLOCK -> {
                     MorphManager.morphIntoBlock(player, activeDisguise.blockState(), tyaw);
-                    if (Math.abs(activeDisguise.scale() - 1.0F) > 0.05F) {
-                        MorphManager.setMorphScale(player, activeDisguise.scale());
-                    }
                     applySkinImprint = false;
                 }
                 case PLAYER -> {
                     MorphManager.morphIntoPlayer(player, activeDisguise.playerName());
-                    if (Math.abs(activeDisguise.scale() - 1.0F) > 0.05F) {
-                        MorphManager.setMorphScale(player, activeDisguise.scale());
-                    }
                     applySkinImprint = false;
                 }
                 default -> {
@@ -150,6 +144,9 @@ public final class PossessionManager {
         } else {
             Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
             MorphManager.morphIntoMobForced(player, id, worldVariant);
+        }
+        if (Math.abs(MorphManager.get(player.getUUID(), false).morphScale() - hostScale) > 0.0005F) {
+            MorphManager.setMorphScale(player, hostScale);
         }
 
         Identifier realHostId = BuiltInRegistries.ENTITY_TYPE.getKey(type);
@@ -243,7 +240,11 @@ public final class PossessionManager {
 
     private static void restorePrePossessMorph(ServerPlayer player, MorphData pre) {
         if (pre == null || pre.isHuman()) {
+            float targetScale = pre != null ? pre.morphScale() : 1.0F;
             MorphManager.morphIntoHuman(player);
+            if (Math.abs(MorphManager.get(player.getUUID(), false).morphScale() - targetScale) > 0.0005F) {
+                MorphManager.setMorphScale(player, targetScale);
+            }
             return;
         }
         MorphData cur = MorphManager.get(player.getUUID(), false);

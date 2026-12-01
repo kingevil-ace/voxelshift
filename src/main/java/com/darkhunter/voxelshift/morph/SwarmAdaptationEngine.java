@@ -619,7 +619,7 @@ public final class SwarmAdaptationEngine {
             }
             player.sendOverlayMessage(Component.literal("§e✦ Voxel Shatter Burst!"));
         } else {
-            player.sendOverlayMessage(Component.literal("§b✦ Voxel Shatter — Fall Absorbed!"));
+            player.sendOverlayMessage(Component.literal("§b✦ Voxel Shatter Impact!"));
         }
         return updated;
     }

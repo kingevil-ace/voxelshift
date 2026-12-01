@@ -212,6 +212,14 @@ public abstract class LivingEntityTraitsMixin implements EntityDisguiseHolder {
         }
     }
 
+    @Inject(method = "jumpFromGround", at = @At("HEAD"), cancellable = true)
+    private void voxelshift$suppressDisguisedHopperJump(CallbackInfo ci) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        if (!(self instanceof Player) && EntityDisguiseManager.shouldSuppressNativeHop(self)) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "setLastHurtByMob", at = @At("HEAD"), cancellable = true)
     private void voxelshift$noMobRetaliationOnCreativeOrBlock(LivingEntity attacker, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
         if (!((Object) this instanceof Player) && attacker instanceof Player player) {

@@ -34,6 +34,7 @@ import net.minecraft.client.renderer.entity.state.IronGolemRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.entity.state.PhantomRenderState;
 import net.minecraft.client.renderer.entity.state.ShulkerRenderState;
+import net.minecraft.client.renderer.entity.state.SlimeRenderState;
 import net.minecraft.client.renderer.entity.state.SquidRenderState;
 import net.minecraft.client.renderer.entity.state.VexRenderState;
 import net.minecraft.client.renderer.entity.state.WardenRenderState;
@@ -105,6 +106,9 @@ public final class EntityDisguiseRenderHandler {
                     || Math.abs(entity.getBbHeight() - expected.height()) > 0.03F)) {
                 entity.refreshDimensions();
             }
+            if (Math.abs(disguise.scale() - 1.0F) > 0.01F) {
+                state.shadowRadius = Math.max(0.15F, state.shadowRadius * Mth.clamp(disguise.scale(), 0.2F, 8.0F));
+            }
         }
         if (disguise != null && disguise.kind() == EntityDisguiseData.Kind.SKIN_IMPRINT) {
             PlayerSkin sk = PlayerDisguiseSkinCache.resolveSkin(disguise.playerName());
@@ -135,6 +139,9 @@ public final class EntityDisguiseRenderHandler {
             if (expected != null && (Math.abs(entity.getBbWidth() - expected.width()) > 0.03F
                     || Math.abs(entity.getBbHeight() - expected.height()) > 0.03F)) {
                 entity.refreshDimensions();
+            }
+            if (Math.abs(disguise.scale() - 1.0F) > 0.01F) {
+                state.shadowRadius = Math.max(0.15F, state.shadowRadius * Mth.clamp(disguise.scale(), 0.2F, 8.0F));
             }
         }
         if (disguise != null && disguise.kind() == EntityDisguiseData.Kind.SKIN_IMPRINT) {
@@ -257,12 +264,6 @@ public final class EntityDisguiseRenderHandler {
         ps.attackTime = acc.voxelshift$getMobAttackAnim();
         ps.scale = 1.0F;
         model.setupAnim(ps);
-
-        if (acc.voxelshift$isMobAggressive() && acc.voxelshift$getMobAttackAnim() <= 0.05F) {
-            float sway = Mth.sin(state.ageInTicks * 0.09F) * 0.06F;
-            model.leftArm.xRot = -1.35F + sway;
-            model.rightArm.xRot = -1.35F - sway;
-        }
 
         boolean red = state.hasRedOverlay || state.deathTime > 0.0F;
         int overlay = OverlayTexture.pack(OverlayTexture.u(0.0F), OverlayTexture.v(red));
@@ -499,6 +500,9 @@ public final class EntityDisguiseRenderHandler {
                 zrs.isAggressive = acc.voxelshift$isMobAggressive();
             } else if (lrs instanceof IronGolemRenderState ig) {
                 ig.attackTicksRemaining = acc.voxelshift$getMobAttackAnim() > 0.05F ? 7 : 0;
+            } else if (lrs instanceof SlimeRenderState slm) {
+                slm.size = 2;
+                slm.squish = acc.voxelshift$isMobAirborne() ? 0.35F : 0.0F;
             } else if (lrs instanceof WardenRenderState wrs) {
                 wrs.tendrilAnimation = sourceState.walkAnimationSpeed > 0.05F ? Mth.abs(Mth.sin(sourceState.ageInTicks * 0.32F)) : 0.12F;
                 wrs.heartAnimation = 0.5F + 0.5F * Mth.sin(sourceState.ageInTicks * 0.22F);

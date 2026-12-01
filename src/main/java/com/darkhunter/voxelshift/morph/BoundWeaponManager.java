@@ -121,9 +121,16 @@ public final class BoundWeaponManager {
 
     public static void tickMaintainBoundWeapon(ServerPlayer player, MorphData cur) {
         if (player == null || !player.isAlive()) return;
-        if (player.containerMenu != null && isBoundWeapon(player.containerMenu.getCarried())) {
-            if (player.containerMenu != player.inventoryMenu) {
+        if (player.containerMenu != null) {
+            if (isBoundWeapon(player.containerMenu.getCarried()) && player.containerMenu != player.inventoryMenu) {
                 player.containerMenu.setCarried(ItemStack.EMPTY);
+            }
+            if (player.containerMenu != player.inventoryMenu) {
+                for (var slot : player.containerMenu.slots) {
+                    if (slot.container != player.getInventory() && isBoundWeapon(slot.getItem())) {
+                        slot.set(ItemStack.EMPTY);
+                    }
+                }
             }
         }
         ItemStack desired = createBoundWeaponFor(cur);

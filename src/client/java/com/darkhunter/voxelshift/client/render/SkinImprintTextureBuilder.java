@@ -126,21 +126,36 @@ public final class SkinImprintTextureBuilder {
         NativeImage img = dyn.getPixels();
         int w = img.getWidth();
         int h = img.getHeight();
-        int total = w * h;
-        int opaque = 0;
+        Minecraft mc = Minecraft.getInstance();
+        NativeImage mobImg = (mc != null && mobBaseTex != null) ? loadResourceImage(mc, mobBaseTex) : null;
+        int expectedOpaque = 0;
+        int coveredOpaque = 0;
         int emptyGaps = 0;
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int p = img.getPixel(x, y);
-                int a = (p >>> 24) & 0xFF;
-                if (a >= 240) {
-                    opaque++;
-                } else if (!usesAlphaCutout(mobType)) {
-                    emptyGaps++;
+        try {
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int p = img.getPixel(x, y);
+                    int a = (p >>> 24) & 0xFF;
+                    if (mobImg != null && x < mobImg.getWidth() && y < mobImg.getHeight()) {
+                        int ma = (mobImg.getPixel(x, y) >>> 24) & 0xFF;
+                        if (ma >= 240) {
+                            expectedOpaque++;
+                            if (a >= 240) coveredOpaque++;
+                            else emptyGaps++;
+                        } else if (ma < 16 && a >= 16) {
+                            emptyGaps++;
+                        }
+                    } else {
+                        expectedOpaque++;
+                        if (a >= 240) coveredOpaque++;
+                        else if (!usesAlphaCutout(mobType)) emptyGaps++;
+                    }
                 }
             }
+        } finally {
+            if (mobImg != null) mobImg.close();
         }
-        return new int[]{w, h, total, opaque, emptyGaps};
+        return new int[]{w, h, expectedOpaque, coveredOpaque, emptyGaps};
     }
 
     private static NativeImage buildWrappedImage(
