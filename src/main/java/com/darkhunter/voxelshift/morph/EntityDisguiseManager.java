@@ -89,6 +89,18 @@ public final class EntityDisguiseManager {
         return targetType == null || !isHopperType(targetType);
     }
 
+    public static EntityType<?> resolveEffectiveLocomotionType(LivingEntity mob) {
+        if (mob == null) return null;
+        EntityDisguiseData d = get(mob);
+        if (d == null || !d.isActive() || d.kind() == EntityDisguiseData.Kind.SKIN_IMPRINT) {
+            return mob.getType();
+        }
+        if (d.kind() == EntityDisguiseData.Kind.PLAYER || d.kind() == EntityDisguiseData.Kind.BLOCK) {
+            return null;
+        }
+        return resolveDisguiseTargetType(d);
+    }
+
     private static EntityType<?> resolveDisguiseTargetType(EntityDisguiseData d) {
         if (d == null || !d.isActive()) return null;
         if (d.kind() == EntityDisguiseData.Kind.MOB) return d.resolveEntityType();
@@ -294,21 +306,26 @@ public final class EntityDisguiseManager {
             boolean nativeFlyer = isNativeFlyer(mob);
 
             Vec3 v = mob.getDeltaMovement();
+            double velHorizSq = v.x * v.x + v.z * v.z;
             double dx = mob.getX() - mob.xo;
             double dz = mob.getZ() - mob.zo;
-            double horizSq = Math.max(v.x * v.x + v.z * v.z, dx * dx + dz * dz);
+            double moveHorizSq = dx * dx + dz * dz;
+            double horizSq = moveHorizSq < 4.0 ? Math.max(velHorizSq, moveHorizSq) : velHorizSq;
 
-            if (mob instanceof AbstractCubeMob && !targetIsHopper) {
+            if ((mob instanceof AbstractCubeMob || mob.getType() == EntityTypes.RABBIT) && !targetIsHopper) {
                 tickCubeMobAsNonHopper(level, mob, targetCanFly, targetClimbs, prof);
                 continue;
             }
 
             if (nativeFlyer && !targetCanFly) {
                 mob.setNoGravity(false);
-                if (!mob.onGround() && !mob.isInWater() && v.y > -0.14) {
-                    mob.setDeltaMovement(v.x, Math.min(v.y, -0.16), v.z);
-                    mob.hurtMarked = true;
-                    v = mob.getDeltaMovement();
+                if (!mob.onGround() && !mob.isInWater()) {
+                    mob.fallDistance = 0.0F;
+                    if (v.y > -0.14) {
+                        mob.setDeltaMovement(v.x, Math.min(v.y, -0.16), v.z);
+                        mob.hurtMarked = true;
+                        v = mob.getDeltaMovement();
+                    }
                 }
             }
 
@@ -328,11 +345,23 @@ public final class EntityDisguiseManager {
             } else if (targetCanFly && !nativeFlyer) {
                 mob.fallDistance = 0.0F;
                 boolean groundClose = !level.getBlockState(mob.blockPosition().below(2)).isAir();
+                double fx = v.x;
+                double fz = v.z;
+                if (!mob.onGround() && velHorizSq < 0.012) {
+                    float yawRad = (float) Math.toRadians(mob.getYRot());
+                    double spd = prof != null ? Mth.clamp(prof.speedMultiplier * 0.14, 0.08, 0.22) : 0.14;
+                    fx = Mth.lerp(0.28, v.x, -Mth.sin(yawRad) * spd);
+                    fz = Mth.lerp(0.28, v.z, Mth.cos(yawRad) * spd);
+                }
                 if (mob.onGround() || (groundClose && v.y < 0.06)) {
-                    mob.setDeltaMovement(v.x * 1.08, 0.16, v.z * 1.08);
+                    mob.setDeltaMovement(fx * 1.05, 0.16, fz * 1.05);
                     mob.hurtMarked = true;
                 } else if (v.y < -0.05) {
-                    mob.setDeltaMovement(v.x, -0.02, v.z);
+                    mob.setDeltaMovement(fx, -0.02, fz);
+                    mob.hurtMarked = true;
+                } else if (fx != v.x || fz != v.z) {
+                    mob.setDeltaMovement(fx, v.y, fz);
+                    mob.hurtMarked = true;
                 }
             } else if (targetClimbs && mob.horizontalCollision) {
                 mob.setDeltaMovement(v.x, 0.22, v.z);

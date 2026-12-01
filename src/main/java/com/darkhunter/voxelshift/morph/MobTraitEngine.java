@@ -108,9 +108,8 @@ public final class MobTraitEngine {
     }
 
     public static void tickClientMovement(Player player, MorphData data) {
-        if (player == null || data == null || !data.hasGameplayMob()) return;
-        EntityType<?> type = data.resolveGameplayEntityType();
-        if (type == null) return;
+        if (player == null || data == null || (!data.hasGameplayMob() && !data.isMob())) return;
+        EntityType<?> type = data.resolveLocomotionEntityType();
         Vec3 v = player.getDeltaMovement();
 
         if (player.getAbilities().flying) {
@@ -130,8 +129,7 @@ public final class MobTraitEngine {
             return;
         }
 
-        boolean isHopper = type == EntityTypes.SLIME || type == EntityTypes.MAGMA_CUBE
-                || type == EntityTypes.SULFUR_CUBE || type == EntityTypes.RABBIT || type == EntityTypes.FROG;
+        boolean isHopper = type != null && EntityDisguiseManager.isHopperType(type);
         if (isHopper && player.onGround() && !player.isInWater() && !player.isShiftKeyDown()) {
             double horiz = Math.hypot(v.x, v.z);
             double stepDist = Math.hypot(player.getX() - player.xOld, player.getZ() - player.zOld);
@@ -142,6 +140,10 @@ public final class MobTraitEngine {
                 double hopY = (type == EntityTypes.RABBIT) ? 0.36 : ((type == EntityTypes.FROG) ? 0.42 : 0.46);
                 player.setDeltaMovement(v.x * 1.18, hopY, v.z * 1.18);
                 v = player.getDeltaMovement();
+                if (player.level() != null && player.level().isClientSide()
+                        && (type == EntityTypes.SLIME || type == EntityTypes.MAGMA_CUBE || type == EntityTypes.SULFUR_CUBE)) {
+                    player.playSound(SoundEvents.SLIME_JUMP, 0.42F, 1.0F);
+                }
             }
         }
 
@@ -151,7 +153,7 @@ public final class MobTraitEngine {
             v = player.getDeltaMovement();
         }
 
-        if (MorphPackRegistry.hasEffectiveTrait(data, Trait.WALL_CLIMB)
+        if (MorphPackRegistry.hasLocomotionTrait(data, Trait.WALL_CLIMB)
                 && SwarmAdaptationEngine.isTouchingClimbableWall(player)) {
             double horiz = Math.hypot(v.x, v.z);
             double vy;
@@ -167,7 +169,7 @@ public final class MobTraitEngine {
             v = player.getDeltaMovement();
         }
 
-        if (MorphPackRegistry.hasEffectiveTrait(data, Trait.WALK_ON_LAVA)) {
+        if (MorphPackRegistry.hasLocomotionTrait(data, Trait.WALK_ON_LAVA)) {
             double surfY = SwarmAdaptationEngine.findFluidSurfaceY(player.level(), player, FluidTags.LAVA);
             if (!Double.isNaN(surfY) || player.isInLava()) {
                 double vy = v.y;
@@ -213,8 +215,8 @@ public final class MobTraitEngine {
 
         tickRespiration(player, type, profile, level, bio, ticks, survivalLike, realisticBio);
 
-        if (MorphPackRegistry.hasEffectiveTrait(data, Trait.FAST_SWIM) && player.isInWater() && ticks % 10 == 0) {
-            int amp = MorphPackRegistry.hasEffectiveTrait(data, Trait.SWIM_SPEED_BOOST) ? 1 : 0;
+        if (MorphPackRegistry.hasLocomotionTrait(data, Trait.FAST_SWIM) && player.isInWater() && ticks % 10 == 0) {
+            int amp = MorphPackRegistry.hasLocomotionTrait(data, Trait.SWIM_SPEED_BOOST) ? 1 : 0;
             player.addEffect(new MobEffectInstance(MobEffects.DOLPHINS_GRACE, 35, amp, true, false, false));
         }
         if (MorphPackRegistry.hasEffectiveTrait(data, Trait.CONDUIT_SUBMERGED) && player.isUnderWater() && ticks % 20 == 0) {

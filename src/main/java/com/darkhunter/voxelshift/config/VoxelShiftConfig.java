@@ -37,6 +37,9 @@ public final class VoxelShiftConfig {
     public boolean enableAdaptiveInstinct = false;
     public String morphVfxStyle = "voxel";
     public boolean enableHabitatSynergy = true;
+    public float thirdPersonCamDistance = -1.0F;
+    public float thirdPersonFov = -1.0F;
+    public boolean disableSwarmDoorCameraZoom = true;
 
     public List<String> favorites = new ArrayList<>(List.of(
             "block:minecraft:oak_log",

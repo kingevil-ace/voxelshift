@@ -81,9 +81,9 @@ public abstract class LivingEntityTraitsMixin implements EntityDisguiseHolder {
         if ((Object) this instanceof Player player) {
             if (MorphManager.isClientPhysicsSuppressed(player)) return;
             MorphData data = MorphManager.get(player);
-            boolean canClimbWalls = (data.isBlock() && !data.hasPossessedHost())
+            boolean canClimbWalls = data.isBlock()
                     || data.mode() == MorphMode.SWARM
-                    || MorphPackRegistry.hasEffectiveTrait(data, MobProfile.Trait.WALL_CLIMB);
+                    || MorphPackRegistry.hasLocomotionTrait(data, MobProfile.Trait.WALL_CLIMB);
             if (canClimbWalls && com.darkhunter.voxelshift.morph.SwarmAdaptationEngine.isTouchingClimbableWall(player)) {
                 cir.setReturnValue(true);
             }
@@ -108,7 +108,7 @@ public abstract class LivingEntityTraitsMixin implements EntityDisguiseHolder {
                     cir.setReturnValue(true);
                     return;
                 }
-                if (data.hasGameplayMob() && MorphPackRegistry.hasEffectiveTrait(data, MobProfile.Trait.WALK_ON_LAVA)) {
+                if (MorphPackRegistry.hasLocomotionTrait(data, MobProfile.Trait.WALK_ON_LAVA)) {
                     cir.setReturnValue(true);
                 }
             }

@@ -4,6 +4,7 @@ import com.darkhunter.voxelshift.client.network.ClientMorphBridge;
 import com.darkhunter.voxelshift.client.network.LocalPeerSync;
 import com.darkhunter.voxelshift.client.render.MorphEntityRenderHandler;
 import com.darkhunter.voxelshift.client.render.PlayerDisguiseSkinCache;
+import com.darkhunter.voxelshift.client.render.ThirdPersonCameraController;
 import com.darkhunter.voxelshift.config.VoxelShiftConfig;
 import com.darkhunter.voxelshift.morph.ChimeraSpec;
 import com.darkhunter.voxelshift.morph.EntityDisguiseData;
@@ -130,6 +131,8 @@ public class MorphCatalogScreen extends Screen {
     private EditBox scaleInputBox;
     private boolean updatingScaleBox = false;
     private boolean draggingScaleSlider = false;
+    private boolean draggingCamSlider = false;
+    private boolean draggingFovSlider = false;
     private int scrollRows = 0;
     private long openedAtMs = 0L;
 
@@ -143,6 +146,7 @@ public class MorphCatalogScreen extends Screen {
 
     private Rect chimeraBtnRect, brushModeBtnRect, swarmBtnRect, humanBtnRect;
     private Rect primaryCtaRect, scaleSliderRect, scaleInputRect, saveComboRect, randomBtnRect, swapBtnRect;
+    private Rect camSliderRect, camResetRect, fovSliderRect, fovResetRect;
     private Rect toggleVisRect, toggleLocalRect, togglePeerRect, toggleInstRect, toggleModeRect;
     private Rect brushMySkinRect, brushClearRect;
     private Rect variantPrevRect, variantNextRect, variantBabyRect;
@@ -517,7 +521,7 @@ public class MorphCatalogScreen extends Screen {
         stageX = rightX + 4;
         stageY = panelY + 10;
         stageW = rightW - 8;
-        stageH = Math.max(70, panelH - 160);
+        stageH = Math.max(64, panelH - 188);
 
         int ctrlY = stageY + stageH + 4;
         primaryCtaRect = new Rect(stageX, ctrlY, stageW, 17);
@@ -542,6 +546,16 @@ public class MorphCatalogScreen extends Screen {
             sizePresetRects.add(new Rect(spX, ctrlY, w, 13));
             spX += w + spGap;
         }
+        ctrlY += 15;
+
+        int rstW = 18;
+        int camW = Math.max(40, stageW - rstW - 2);
+        camSliderRect = new Rect(stageX, ctrlY, camW, 13);
+        camResetRect = new Rect(stageX + camW + 2, ctrlY, stageW - camW - 2, 13);
+        ctrlY += 15;
+
+        fovSliderRect = new Rect(stageX, ctrlY, camW, 13);
+        fovResetRect = new Rect(stageX + camW + 2, ctrlY, stageW - camW - 2, 13);
         ctrlY += 16;
 
         int actW = (stageW - 4) / 3;
@@ -990,6 +1004,8 @@ public class MorphCatalogScreen extends Screen {
                     lbl, false, eq, r.contains(mouseX, mouseY), EssentialUiTheme.ACCENT_COBALT);
         }
 
+        drawThirdPersonCameraControls(graphics, mc, current, cfg, mouseX, mouseY);
+
         EssentialUiTheme.drawPillButton(graphics, this.font, saveComboRect.x, saveComboRect.y, saveComboRect.w, saveComboRect.h,
                 I18n.get("voxelshift.ui.btn_save"), false, false, saveComboRect.contains(mouseX, mouseY), EssentialUiTheme.ACCENT_GOLD);
         EssentialUiTheme.drawPillButton(graphics, this.font, randomBtnRect.x, randomBtnRect.y, randomBtnRect.w, randomBtnRect.h,
@@ -1039,6 +1055,76 @@ public class MorphCatalogScreen extends Screen {
         int thumbX = trackX + Mth.clamp(fillW, 0, trackW);
         int thumbCol = hovered ? 0xFFFFFFFF : EssentialUiTheme.ACCENT_COBALT_HI;
         graphics.fill(thumbX - 2, scaleSliderRect.y + 2, thumbX + 3, scaleSliderRect.y + scaleSliderRect.h - 2, thumbCol);
+    }
+
+    private void drawThirdPersonCameraControls(
+            GuiGraphicsExtractor graphics, Minecraft mc, MorphData current, VoxelShiftConfig cfg, int mouseX, int mouseY
+    ) {
+        if (camSliderRect == null || fovSliderRect == null) return;
+        MorphData refData = (selectedEntry != null ? buildPreviewMorphData(selectedEntry) : current);
+        if (refData == null) refData = MorphData.HUMAN;
+        refData = refData.withScale(pendingScale);
+        float autoCamDist = ThirdPersonCameraController.computeDefaultCameraDistance(mc.player, refData);
+        boolean customCam = cfg.thirdPersonCamDistance > 0.0F;
+        float shownCamDist = customCam ? cfg.thirdPersonCamDistance : autoCamDist;
+
+        drawInlineSlider(graphics, camSliderRect,
+                ThirdPersonCameraController.camDistToNorm(shownCamDist),
+                draggingCamSlider || camSliderRect.contains(mouseX, mouseY),
+                customCam ? EssentialUiTheme.ACCENT_MINT : EssentialUiTheme.ACCENT_COBALT,
+                customCam
+                        ? I18n.get("voxelshift.ui.cam_custom", String.format(Locale.US, "%.1f", shownCamDist))
+                        : I18n.get("voxelshift.ui.cam_auto", String.format(Locale.US, "%.1f", autoCamDist)));
+        if (camResetRect != null) {
+            EssentialUiTheme.drawPillButton(graphics, this.font, camResetRect.x, camResetRect.y, camResetRect.w, camResetRect.h,
+                    "↺", false, customCam, camResetRect.contains(mouseX, mouseY), EssentialUiTheme.ACCENT_GOLD);
+        }
+
+        boolean customFov = cfg.thirdPersonFov > 0.0F;
+        float baseFov = (mc.options != null) ? mc.options.fov().get().floatValue() : 70.0F;
+        float shownFov = customFov ? cfg.thirdPersonFov : baseFov;
+        drawInlineSlider(graphics, fovSliderRect,
+                ThirdPersonCameraController.fovToNorm(shownFov),
+                draggingFovSlider || fovSliderRect.contains(mouseX, mouseY),
+                customFov ? EssentialUiTheme.ACCENT_PURPLE : EssentialUiTheme.ACCENT_COBALT,
+                customFov
+                        ? I18n.get("voxelshift.ui.fov_custom", (int) Math.round(shownFov))
+                        : I18n.get("voxelshift.ui.fov_auto"));
+        if (fovResetRect != null) {
+            EssentialUiTheme.drawPillButton(graphics, this.font, fovResetRect.x, fovResetRect.y, fovResetRect.w, fovResetRect.h,
+                    "↺", false, customFov, fovResetRect.contains(mouseX, mouseY), EssentialUiTheme.ACCENT_GOLD);
+        }
+    }
+
+    private void drawInlineSlider(
+            GuiGraphicsExtractor graphics, Rect r, float norm, boolean hovered, int accent, String label
+    ) {
+        EssentialUiTheme.drawBeveledRect(graphics, r.x, r.y, r.w, r.h,
+                EssentialUiTheme.SURFACE_INPUT, hovered ? EssentialUiTheme.ACCENT_COBALT_HI : EssentialUiTheme.BORDER_SUBTLE);
+        int innerW = Math.max(4, r.w - 2);
+        int fillW = Math.round(innerW * Mth.clamp(norm, 0.0F, 1.0F));
+        if (fillW > 0) {
+            int fillCol = (accent & 0x00FFFFFF) | 0x44000000;
+            graphics.fill(r.x + 1, r.y + 1, r.x + 1 + fillW, r.y + r.h - 1, fillCol);
+        }
+        int thumbX = r.x + 1 + Mth.clamp(fillW, 1, innerW - 1);
+        graphics.fill(thumbX - 1, r.y + 1, thumbX + 1, r.y + r.h - 1, hovered ? 0xFFFFFFFF : accent);
+        graphics.centeredText(this.font, EssentialUiTheme.trim(this.font, label, r.w - 4),
+                r.x + r.w / 2, r.y + 3, EssentialUiTheme.TEXT_PRIMARY);
+    }
+
+    private void applyCamSliderAtMouseX(double mx) {
+        if (camSliderRect == null) return;
+        int innerW = Math.max(4, camSliderRect.w - 2);
+        float norm = Mth.clamp((float) ((mx - (camSliderRect.x + 1)) / (double) innerW), 0.0F, 1.0F);
+        VoxelShiftConfig.get().thirdPersonCamDistance = ThirdPersonCameraController.normToCamDist(norm);
+    }
+
+    private void applyFovSliderAtMouseX(double mx) {
+        if (fovSliderRect == null) return;
+        int innerW = Math.max(4, fovSliderRect.w - 2);
+        float norm = Mth.clamp((float) ((mx - (fovSliderRect.x + 1)) / (double) innerW), 0.0F, 1.0F);
+        VoxelShiftConfig.get().thirdPersonFov = ThirdPersonCameraController.normToFov(norm);
     }
 
     public static float scaleToSliderNorm(float scale) {
@@ -1308,6 +1394,35 @@ public class MorphCatalogScreen extends Screen {
             playClick(1.18F);
             return true;
         }
+        if (btn == 0 && camSliderRect != null && camSliderRect.contains(mx, my)) {
+            draggingCamSlider = true;
+            applyCamSliderAtMouseX(mx);
+            playClick(1.15F);
+            return true;
+        }
+        if (btn == 0 && camResetRect != null && camResetRect.contains(mx, my)) {
+            ThirdPersonCameraController.resetCameraDistanceToDefault();
+            MorphData ref = (selectedEntry != null ? buildPreviewMorphData(selectedEntry)
+                    : (mc.player != null ? MorphManager.getClient(mc.player.getUUID()) : MorphData.HUMAN));
+            float defCam = ThirdPersonCameraController.computeDefaultCameraDistance(mc.player, (ref != null ? ref : MorphData.HUMAN).withScale(pendingScale));
+            stageNotice = I18n.get("voxelshift.ui.cam_reset_notice", String.format(Locale.US, "%.1f", defCam));
+            stageNoticeUntilMs = System.currentTimeMillis() + 2200L;
+            playClick(1.0F);
+            return true;
+        }
+        if (btn == 0 && fovSliderRect != null && fovSliderRect.contains(mx, my)) {
+            draggingFovSlider = true;
+            applyFovSliderAtMouseX(mx);
+            playClick(1.15F);
+            return true;
+        }
+        if (btn == 0 && fovResetRect != null && fovResetRect.contains(mx, my)) {
+            ThirdPersonCameraController.resetThirdPersonFovToDefault();
+            stageNotice = I18n.get("voxelshift.ui.fov_reset_notice");
+            stageNoticeUntilMs = System.currentTimeMillis() + 2200L;
+            playClick(1.0F);
+            return true;
+        }
 
         for (int i = 0; i < RAIL_TABS.length && i < railTabRects.size(); i++) {
             if (railTabRects.get(i).contains(mx, my)) {
@@ -1486,6 +1601,14 @@ public class MorphCatalogScreen extends Screen {
             applySliderAtMouseX(event.x());
             return true;
         }
+        if (draggingCamSlider && event.button() == 0) {
+            applyCamSliderAtMouseX(event.x());
+            return true;
+        }
+        if (draggingFovSlider && event.button() == 0) {
+            applyFovSliderAtMouseX(event.x());
+            return true;
+        }
         return super.mouseDragged(event, dragX, dragY);
     }
 
@@ -1493,6 +1616,16 @@ public class MorphCatalogScreen extends Screen {
     public boolean mouseReleased(MouseButtonEvent event) {
         if (draggingScaleSlider) {
             draggingScaleSlider = false;
+            return true;
+        }
+        if (draggingCamSlider) {
+            draggingCamSlider = false;
+            VoxelShiftConfig.save();
+            return true;
+        }
+        if (draggingFovSlider) {
+            draggingFovSlider = false;
+            VoxelShiftConfig.save();
             return true;
         }
         return super.mouseReleased(event);

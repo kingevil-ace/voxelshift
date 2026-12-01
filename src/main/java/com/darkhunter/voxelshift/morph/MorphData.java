@@ -297,6 +297,11 @@ public final class MorphData {
         return resolveEntityType();
     }
 
+    public EntityType<?> resolveLocomotionEntityType() {
+        if (isMob()) return resolveEntityType();
+        return null;
+    }
+
     public boolean hasGameplayMob() {
         return resolveGameplayEntityType() != null && (hasPossessedHost() || isMob());
     }

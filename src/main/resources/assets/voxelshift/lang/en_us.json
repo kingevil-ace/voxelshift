@@ -213,5 +213,11 @@
   "voxelshift.form.human": "Human",
   "voxelshift.form.swarm": "Voxel Swarm",
   "voxelshift.form.cube": "Voxel Cube",
-  "voxelshift.form.disguised": "Disguised: %s"
+  "voxelshift.form.disguised": "Disguised: %s",
+  "voxelshift.ui.cam_auto": "3rd Cam: Auto %sm",
+  "voxelshift.ui.cam_custom": "3rd Cam: %sm",
+  "voxelshift.ui.fov_auto": "3rd FOV: Auto",
+  "voxelshift.ui.fov_custom": "3rd FOV: %s°",
+  "voxelshift.ui.cam_reset_notice": "3rd Cam: Default (%sm)",
+  "voxelshift.ui.fov_reset_notice": "3rd FOV: Default"
 }

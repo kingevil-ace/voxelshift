@@ -1075,7 +1075,9 @@ public final class MorphManager {
                 putModifier(player, Attributes.MAX_HEALTH, MOD_HEALTH, healthDelta, AttributeModifier.Operation.ADD_VALUE);
             }
 
-            double spdMult = profile.speedMultiplier;
+            EntityType<?> locoType = next.resolveLocomotionEntityType();
+            MobProfile locoProfile = locoType != null ? MobProfileRegistry.get(locoType, player.level()) : null;
+            double spdMult = locoProfile != null ? locoProfile.speedMultiplier : 1.0;
             if (riderProfile != null) {
                 spdMult = Math.max(spdMult, 1.05);
             }
@@ -1118,8 +1120,8 @@ public final class MorphManager {
                 putModifier(player, Attributes.KNOCKBACK_RESISTANCE, MOD_KB_RES, Math.min(1.0, kb), AttributeModifier.Operation.ADD_VALUE);
             }
 
-            double stepH = profile.stepHeight;
-            double jumpB = profile.jumpBonus;
+            double stepH = locoProfile != null ? locoProfile.stepHeight : 0.6;
+            double jumpB = locoProfile != null ? locoProfile.jumpBonus : 0.0;
             if (!possessed && next.isChimera() && next.resolveChimera() != null && next.resolveChimera().resolveLegs() != null) {
                 MobProfile lp = MobProfileRegistry.get(next.resolveChimera().resolveLegs(), player.level());
                 stepH = Math.max(stepH, lp.stepHeight);
@@ -1133,10 +1135,9 @@ public final class MorphManager {
                 putModifier(player, Attributes.JUMP_STRENGTH, MOD_JUMP, jumpB, AttributeModifier.Operation.ADD_VALUE);
             }
 
-            double camDist = pack != null && pack.isMountedDuo() ? Math.max(profile.cameraDistance, 5.2) : profile.cameraDistance;
-            if (possessed && next.isMob() && next.resolveEntityType() != null && next.resolveEntityType() != type) {
-                camDist = Math.max(camDist, MobProfileRegistry.get(next.resolveEntityType(), player.level()).cameraDistance);
-            }
+            double camDist = pack != null && pack.isMountedDuo()
+                    ? Math.max(profile.cameraDistance, 5.2)
+                    : (locoProfile != null ? locoProfile.cameraDistance : 4.0);
             if (camDist > 4.01) {
                 putModifier(player, Attributes.CAMERA_DISTANCE, MOD_CAMERA, camDist - 4.0, AttributeModifier.Operation.ADD_VALUE);
             }
@@ -1148,7 +1149,7 @@ public final class MorphManager {
                 putModifier(player, Attributes.FALL_DAMAGE_MULTIPLIER, MOD_FALL_MULT, -0.5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
             }
 
-            shouldFly = MorphPackRegistry.hasEffectiveTrait(next, MobProfile.Trait.CAN_FLY);
+            shouldFly = MorphPackRegistry.hasLocomotionTrait(next, MobProfile.Trait.CAN_FLY);
         } else if (next.isBlock() && !next.hasPossessedHost()) {
             double masteryHp = MorphMasteryManager.getBonusMaxHealth(next);
             if (masteryHp > 0.01) {
@@ -1173,7 +1174,6 @@ public final class MorphManager {
                 putModifier(player, Attributes.ENTITY_INTERACTION_RANGE, MOD_SCALE_ENTITY_REACH, reachMult, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
                 putModifier(player, Attributes.BLOCK_INTERACTION_RANGE, MOD_SCALE_BLOCK_REACH, reachMult, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
                 putModifier(player, Attributes.STEP_HEIGHT, MOD_SCALE_STEP, Math.min(6.0, (phys - 1.0) * 0.85), AttributeModifier.Operation.ADD_VALUE);
-                putModifier(player, Attributes.CAMERA_DISTANCE, MOD_SCALE_CAMERA, Math.min(64.0, (sc - 1.0) * 3.4), AttributeModifier.Operation.ADD_VALUE);
                 putModifier(player, Attributes.JUMP_STRENGTH, MOD_SCALE_JUMP, Math.min(1.10, (phys - 1.0) * 0.16), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
                 putModifier(player, Attributes.SAFE_FALL_DISTANCE, MOD_SCALE_SAFE_FALL, Math.min(32.0, (phys - 1.0) * 4.0), AttributeModifier.Operation.ADD_VALUE);
                 putModifier(player, Attributes.ATTACK_DAMAGE, MOD_SCALE_DAMAGE, Math.min(6.0, (phys - 1.0) * 0.55), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
@@ -1220,11 +1220,9 @@ public final class MorphManager {
 
         if (!player.isCreative() && !player.isSpectator()) {
             boolean wasFlyingAllowed = player.getAbilities().mayfly;
-            EntityType<?> flySource = next.hasPossessedHost()
-                    ? next.resolvePossessedHostType()
-                    : (next.isChimera() && next.resolveChimera() != null && next.resolveChimera().resolveWings() != null
+            EntityType<?> flySource = (next.isChimera() && next.resolveChimera() != null && next.resolveChimera().resolveWings() != null)
                     ? next.resolveChimera().resolveWings()
-                    : next.resolveEntityType());
+                    : next.resolveLocomotionEntityType();
             float targetFlySpeed = shouldFly ? resolveFlightSpeed(flySource) : 0.05F;
             boolean speedChanged = Math.abs(player.getAbilities().getFlyingSpeed() - targetFlySpeed) > 0.001F;
             if (shouldFly && (!wasFlyingAllowed || speedChanged)) {
@@ -1557,14 +1555,12 @@ public final class MorphManager {
 
         if (cur.hasGameplayMob()) {
 
-            EntityType<?> mobType = cur.resolveGameplayEntityType();
-            if (mobType != null && MorphPackRegistry.hasEffectiveTrait(cur, MobProfile.Trait.CAN_FLY)) {
+            EntityType<?> locoType = cur.resolveLocomotionEntityType();
+            if (MorphPackRegistry.hasLocomotionTrait(cur, MobProfile.Trait.CAN_FLY)) {
                 if (!player.isCreative() && !player.isSpectator()) {
-                    EntityType<?> flySource = cur.hasPossessedHost()
-                            ? mobType
-                            : (cur.isChimera() && cur.resolveChimera() != null && cur.resolveChimera().resolveWings() != null
+                    EntityType<?> flySource = (cur.isChimera() && cur.resolveChimera() != null && cur.resolveChimera().resolveWings() != null)
                             ? cur.resolveChimera().resolveWings()
-                            : mobType);
+                            : locoType;
                     float desiredSpeed = resolveFlightSpeed(flySource);
                     if (!player.getAbilities().mayfly || Math.abs(player.getAbilities().getFlyingSpeed() - desiredSpeed) > 0.001F) {
                         player.getAbilities().mayfly = true;

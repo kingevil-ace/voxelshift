@@ -20,22 +20,28 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.AllayRenderState;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.AxolotlRenderState;
 import net.minecraft.client.renderer.entity.state.BatRenderState;
 import net.minecraft.client.renderer.entity.state.BeeRenderState;
+import net.minecraft.client.renderer.entity.state.BreezeRenderState;
 import net.minecraft.client.renderer.entity.state.ChickenRenderState;
+import net.minecraft.client.renderer.entity.state.CreakingRenderState;
 import net.minecraft.client.renderer.entity.state.DolphinRenderState;
 import net.minecraft.client.renderer.entity.state.EnderDragonRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.EquineRenderState;
+import net.minecraft.client.renderer.entity.state.FrogRenderState;
 import net.minecraft.client.renderer.entity.state.GhastRenderState;
 import net.minecraft.client.renderer.entity.state.GuardianRenderState;
 import net.minecraft.client.renderer.entity.state.HorseRenderState;
 import net.minecraft.client.renderer.entity.state.IronGolemRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.entity.state.PhantomRenderState;
+import net.minecraft.client.renderer.entity.state.RabbitRenderState;
 import net.minecraft.client.renderer.entity.state.ShulkerRenderState;
 import net.minecraft.client.renderer.entity.state.SlimeRenderState;
 import net.minecraft.client.renderer.entity.state.SquidRenderState;
+import net.minecraft.client.renderer.entity.state.TurtleRenderState;
 import net.minecraft.client.renderer.entity.state.VexRenderState;
 import net.minecraft.client.renderer.entity.state.WardenRenderState;
 import net.minecraft.client.renderer.entity.state.WitherRenderState;
@@ -102,12 +108,12 @@ public final class EntityDisguiseRenderHandler {
         acc.voxelshift$setEntityDisguise(disguise);
         if (disguise != null && disguise.altersHitbox()) {
             var expected = disguise.computeDimensions(entity.getPose());
-            if (expected != null && (Math.abs(entity.getBbWidth() - expected.width()) > 0.03F
-                    || Math.abs(entity.getBbHeight() - expected.height()) > 0.03F)) {
-                entity.refreshDimensions();
-            }
-            if (Math.abs(disguise.scale() - 1.0F) > 0.01F) {
-                state.shadowRadius = Math.max(0.15F, state.shadowRadius * Mth.clamp(disguise.scale(), 0.2F, 8.0F));
+            if (expected != null) {
+                if (Math.abs(entity.getBbWidth() - expected.width()) > 0.03F
+                        || Math.abs(entity.getBbHeight() - expected.height()) > 0.03F) {
+                    entity.refreshDimensions();
+                }
+                state.shadowRadius = Mth.clamp(expected.width() * 0.5F, 0.15F, 6.0F);
             }
         }
         if (disguise != null && disguise.kind() == EntityDisguiseData.Kind.SKIN_IMPRINT) {
@@ -136,12 +142,12 @@ public final class EntityDisguiseRenderHandler {
         acc.voxelshift$setEntityDisguise(disguise);
         if (disguise != null && disguise.altersHitbox()) {
             var expected = disguise.computeDimensions(entity.getPose());
-            if (expected != null && (Math.abs(entity.getBbWidth() - expected.width()) > 0.03F
-                    || Math.abs(entity.getBbHeight() - expected.height()) > 0.03F)) {
-                entity.refreshDimensions();
-            }
-            if (Math.abs(disguise.scale() - 1.0F) > 0.01F) {
-                state.shadowRadius = Math.max(0.15F, state.shadowRadius * Mth.clamp(disguise.scale(), 0.2F, 8.0F));
+            if (expected != null) {
+                if (Math.abs(entity.getBbWidth() - expected.width()) > 0.03F
+                        || Math.abs(entity.getBbHeight() - expected.height()) > 0.03F) {
+                    entity.refreshDimensions();
+                }
+                state.shadowRadius = Mth.clamp(expected.width() * 0.5F, 0.15F, 6.0F);
             }
         }
         if (disguise != null && disguise.kind() == EntityDisguiseData.Kind.SKIN_IMPRINT) {
@@ -503,6 +509,21 @@ public final class EntityDisguiseRenderHandler {
             } else if (lrs instanceof SlimeRenderState slm) {
                 slm.size = 2;
                 slm.squish = acc.voxelshift$isMobAirborne() ? 0.35F : 0.0F;
+            } else if (lrs instanceof AxolotlRenderState ars) {
+                ars.inWaterFactor = sourceState.isInWater ? 1.0F : 0.0F;
+                ars.onGroundFactor = 1.0F - ars.inWaterFactor;
+                ars.movingFactor = sourceState.walkAnimationSpeed > 0.03F ? 1.0F : 0.0F;
+            } else if (lrs instanceof TurtleRenderState trs) {
+                trs.isOnLand = !sourceState.isInWater;
+            } else if (lrs instanceof CreakingRenderState crk) {
+                crk.eyesGlowing = true;
+                crk.canMove = true;
+            } else if (lrs instanceof RabbitRenderState rrs) {
+                rrs.jumpCompletion = acc.voxelshift$isMobAirborne() ? 0.5F : 0.0F;
+            } else if (lrs instanceof FrogRenderState frg) {
+                frg.isSwimming = sourceState.isInWater;
+            } else if (lrs instanceof BreezeRenderState brs) {
+                brs.idle.startIfStopped((int) sourceState.ageInTicks);
             } else if (lrs instanceof WardenRenderState wrs) {
                 wrs.tendrilAnimation = sourceState.walkAnimationSpeed > 0.05F ? Mth.abs(Mth.sin(sourceState.ageInTicks * 0.32F)) : 0.12F;
                 wrs.heartAnimation = 0.5F + 0.5F * Mth.sin(sourceState.ageInTicks * 0.22F);

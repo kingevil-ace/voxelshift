@@ -213,5 +213,11 @@
   "voxelshift.form.human": "Dạng Người",
   "voxelshift.form.swarm": "Đàn Hạt Voxel",
   "voxelshift.form.cube": "Khối Hạt Voxel",
-  "voxelshift.form.disguised": "Ngụy trang: %s"
+  "voxelshift.form.disguised": "Ngụy trang: %s",
+  "voxelshift.ui.cam_auto": "Cam 3: Auto %sm",
+  "voxelshift.ui.cam_custom": "Cam 3: %sm",
+  "voxelshift.ui.fov_auto": "FOV 3: Mặc định",
+  "voxelshift.ui.fov_custom": "FOV 3: %s°",
+  "voxelshift.ui.cam_reset_notice": "Cam 3: Mặc định (%sm)",
+  "voxelshift.ui.fov_reset_notice": "FOV 3: Mặc định"
 }

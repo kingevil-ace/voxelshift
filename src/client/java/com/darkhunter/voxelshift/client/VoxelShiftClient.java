@@ -162,13 +162,17 @@ public class VoxelShiftClient implements ClientModInitializer {
                     if (context.client().player != null && payload.playerUuid().equals(context.client().player.getUUID())) {
                         Player lp = context.client().player;
                         if (!lp.isCreative() && !lp.isSpectator()) {
-                            boolean canFly = MorphPackRegistry.hasEffectiveTrait(payload.data(), MobProfile.Trait.CAN_FLY);
+                            boolean canFly = MorphPackRegistry.hasLocomotionTrait(payload.data(), MobProfile.Trait.CAN_FLY);
                             if (canFly) {
                                 EntityType<?> flySrc = payload.data().isChimera() && payload.data().resolveChimera() != null && payload.data().resolveChimera().resolveWings() != null
                                         ? payload.data().resolveChimera().resolveWings()
-                                        : payload.data().resolveEntityType();
+                                        : payload.data().resolveLocomotionEntityType();
                                 lp.getAbilities().mayfly = true;
                                 lp.getAbilities().setFlyingSpeed(MorphManager.resolveFlightSpeed(flySrc));
+                            } else if (lp.getAbilities().mayfly) {
+                                lp.getAbilities().mayfly = false;
+                                lp.getAbilities().flying = false;
+                                lp.getAbilities().setFlyingSpeed(0.05F);
                             }
                         }
                     }
@@ -220,7 +224,9 @@ public class VoxelShiftClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
 
         String autoTest = System.getenv("VOXELSHIFT_AUTOTEST");
-        if ("47".equals(autoTest)) {
+        if ("471".equals(autoTest)) {
+            com.darkhunter.voxelshift.client.test.VoxelShift471DeepTester.register();
+        } else if ("47".equals(autoTest)) {
             com.darkhunter.voxelshift.client.test.VoxelShift47Tester.register();
         } else if ("1".equals(autoTest)) {
             com.darkhunter.voxelshift.client.test.VoxelShiftAutoTester.register();
@@ -237,7 +243,7 @@ public class VoxelShiftClient implements ClientModInitializer {
 
         if (!localOnly && cur.mode() == MorphMode.SWARM) {
             SwarmAdaptationEngine.tickClientPhysics(client.player, cur);
-        } else if (!localOnly && cur.hasGameplayMob()) {
+        } else if (!localOnly && (cur.hasGameplayMob() || cur.isMob())) {
             com.darkhunter.voxelshift.morph.MobTraitEngine.tickClientMovement(client.player, cur);
         }
 
@@ -256,13 +262,11 @@ public class VoxelShiftClient implements ClientModInitializer {
             sentUnlockOnJump = false;
         }
 
-        if (!localOnly && MorphPackRegistry.hasEffectiveTrait(cur, MobProfile.Trait.CAN_FLY)) {
+        if (!localOnly && MorphPackRegistry.hasLocomotionTrait(cur, MobProfile.Trait.CAN_FLY)) {
             if (!client.player.isCreative() && !client.player.isSpectator()) {
-                EntityType<?> flySrc = cur.hasPossessedHost()
-                        ? cur.resolvePossessedHostType()
-                        : (cur.isChimera() && cur.resolveChimera() != null && cur.resolveChimera().resolveWings() != null
+                EntityType<?> flySrc = (cur.isChimera() && cur.resolveChimera() != null && cur.resolveChimera().resolveWings() != null)
                         ? cur.resolveChimera().resolveWings()
-                        : cur.resolveEntityType());
+                        : cur.resolveLocomotionEntityType();
                 client.player.getAbilities().mayfly = true;
                 client.player.getAbilities().setFlyingSpeed(MorphManager.resolveFlightSpeed(flySrc));
             }

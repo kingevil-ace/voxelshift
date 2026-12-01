@@ -246,6 +246,36 @@ public final class MorphPackRegistry {
                 || t == EntityTypes.SPIDER;
     }
 
+    public static boolean hasLocomotionTrait(MorphData data, MobProfile.Trait trait) {
+        if (data == null || !data.isMob()) return false;
+        EntityType<?> body = data.resolveLocomotionEntityType();
+        if (body != null && MobProfileRegistry.get(body).has(trait)) {
+            return true;
+        }
+        MorphPack pack = data.hasPossessedHost() ? null : data.resolvePack();
+        if (pack != null && pack.riderEntity() != null && MobProfileRegistry.get(pack.riderEntity()).has(trait)) {
+            return true;
+        }
+        if (data.isChimera()) {
+            ChimeraSpec ch = data.resolveChimera();
+            if (ch != null) {
+                EntityType<?> wings = ch.resolveWings();
+                if (wings != null) {
+                    MobProfile wp = MobProfileRegistry.get(wings);
+                    if (trait == MobProfile.Trait.CAN_FLY && wp.has(MobProfile.Trait.CAN_FLY)) return true;
+                    if (trait == MobProfile.Trait.FAST_SWIM && wp.has(MobProfile.Trait.FAST_SWIM)) return true;
+                }
+                EntityType<?> legs = ch.resolveLegs();
+                if (legs != null) {
+                    MobProfile lp = MobProfileRegistry.get(legs);
+                    if (trait == MobProfile.Trait.WALL_CLIMB && lp.has(MobProfile.Trait.WALL_CLIMB)) return true;
+                    if (trait == MobProfile.Trait.WALK_ON_LAVA && lp.has(MobProfile.Trait.WALK_ON_LAVA)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public static boolean hasEffectiveTrait(MorphData data, MobProfile.Trait trait) {
         if (data == null) return false;
 

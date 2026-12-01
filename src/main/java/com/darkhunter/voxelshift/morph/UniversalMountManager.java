@@ -120,13 +120,12 @@ public final class UniversalMountManager {
     ) {
         if (rider == null || mount == null || mount instanceof Player) return;
 
-        boolean isDragon = mount instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-        boolean isPhantom = mount.getType() == net.minecraft.world.entity.EntityTypes.PHANTOM;
-        boolean isHopper = mount.getType() == net.minecraft.world.entity.EntityTypes.SLIME
-                || mount.getType() == net.minecraft.world.entity.EntityTypes.MAGMA_CUBE
-                || mount.getType() == net.minecraft.world.entity.EntityTypes.SULFUR_CUBE
-                || mount.getType() == net.minecraft.world.entity.EntityTypes.RABBIT
-                || mount.getType() == net.minecraft.world.entity.EntityTypes.FROG;
+        net.minecraft.world.entity.EntityType<?> locoType = EntityDisguiseManager.resolveEffectiveLocomotionType(mount);
+        boolean isDragon = mount instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
+                && (locoType == null || locoType == net.minecraft.world.entity.EntityTypes.ENDER_DRAGON);
+        boolean isDragonBody = locoType == net.minecraft.world.entity.EntityTypes.ENDER_DRAGON;
+        boolean isPhantom = locoType == net.minecraft.world.entity.EntityTypes.PHANTOM;
+        boolean isHopper = locoType != null && EntityDisguiseManager.isHopperType(locoType);
 
         float yaw = rider.getYRot();
         float modelYaw = isDragon ? (yaw + 180.0F) : yaw;
@@ -135,14 +134,14 @@ public final class UniversalMountManager {
         mount.setYBodyRot(modelYaw);
         mount.setXRot(Mth.clamp(rider.getXRot() * (isPhantom ? 0.75F : 0.5F), -60.0F, 60.0F));
 
-        MobProfile profile = MobProfileRegistry.get(mount.getType(), rider.level());
-        boolean canFly = isDragon
+        MobProfile profile = locoType != null ? MobProfileRegistry.get(locoType, rider.level()) : null;
+        boolean canFly = isDragonBody
                 || isPhantom
-                || mount instanceof net.minecraft.world.entity.boss.wither.WitherBoss
+                || locoType == net.minecraft.world.entity.EntityTypes.WITHER
                 || (profile != null && profile.has(MobProfile.Trait.CAN_FLY));
         boolean inWater = mount.isInWater();
 
-        double baseSpeed = isDragon ? 0.72 : (isPhantom ? 0.64 : (canFly ? 0.52 : (inWater ? 0.36 : 0.30)));
+        double baseSpeed = isDragonBody ? 0.72 : (isPhantom ? 0.64 : (canFly ? 0.52 : (inWater ? 0.36 : 0.30)));
         if (sprint) baseSpeed *= 1.38;
 
         double rad = Math.toRadians(yaw);
@@ -185,9 +184,9 @@ public final class UniversalMountManager {
             if (jump || (mag > 0.001 && (mount.tickCount - lastHop >= 6 || mount.tickCount < lastHop))) {
                 LAST_MOUNT_HOP_TICK.put(mount.getUUID(), mount.tickCount);
                 vy = jump ? 0.54 : 0.44;
-                if (mount.getType() == net.minecraft.world.entity.EntityTypes.SLIME
-                        || mount.getType() == net.minecraft.world.entity.EntityTypes.MAGMA_CUBE
-                        || mount.getType() == net.minecraft.world.entity.EntityTypes.SULFUR_CUBE) {
+                if (locoType == net.minecraft.world.entity.EntityTypes.SLIME
+                        || locoType == net.minecraft.world.entity.EntityTypes.MAGMA_CUBE
+                        || locoType == net.minecraft.world.entity.EntityTypes.SULFUR_CUBE) {
                     mount.level().playSound(null, mount.blockPosition(), SoundEvents.SLIME_JUMP, SoundSource.NEUTRAL, 0.65F, 1.0F);
                 }
             }

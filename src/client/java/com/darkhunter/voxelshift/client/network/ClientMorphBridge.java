@@ -222,7 +222,8 @@ public final class ClientMorphBridge {
 
     private static void syncModeWithCurrentWorld(Minecraft mc) {
         if (mc == null || mc.player == null) return;
-        if ("1".equals(System.getenv("VOXELSHIFT_AUTOTEST"))) return;
+        String auto = System.getenv("VOXELSHIFT_AUTOTEST");
+        if ("1".equals(auto) || "471".equals(auto)) return;
         boolean mp = com.darkhunter.voxelshift.client.gui.MorphCatalogScreen.isMultiplayerServerClient(mc);
         VoxelShiftConfig cfg = VoxelShiftConfig.get();
         if (pendingWorldModeSync) {
