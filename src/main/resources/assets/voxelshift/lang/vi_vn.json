@@ -1,0 +1,22 @@
+{
+  "key.categories.voxelshift": "VoxelShift Lite",
+  "key.voxelshift.open_menu": "Mo Danh Sach Bien Hinh",
+  "key.voxelshift.primary_skill": "Dung Ky Nang Quai",
+  "key.voxelshift.quick_morph": "Bien Hinh Nhanh / Tro Lai Nguoi",
+  "key.voxelshift.scale_down": "Thu Nho Kich Thuoc",
+  "key.voxelshift.scale_up": "Phong To Kich Thuoc",
+  "key.voxelshift.toggle_baby": "Bat/Tat Dang Con Non",
+  "key.voxelshift.ride_target": "Cuoi Quai Dang Nhin",
+  "voxelshift.ui.title": "VoxelShift 4.8.0 Lite",
+  "voxelshift.ui.search": "Tim sinh vat...",
+  "voxelshift.ui.tab.all": "Tat ca",
+  "voxelshift.ui.tab.hostile": "Quai vat",
+  "voxelshift.ui.tab.passive": "Thu hien",
+  "voxelshift.ui.tab.boss": "Boss",
+  "voxelshift.ui.tab.fav": "Yeu thich",
+  "voxelshift.ui.morph": "Bien hinh",
+  "voxelshift.ui.human": "Nguoi",
+  "voxelshift.ui.baby": "Con non",
+  "voxelshift.ui.adult": "Truong thanh",
+  "voxelshift.ui.reset_scale": "1.0x"
+}
