@@ -1,0 +1,48 @@
+plugins {
+	id 'java'
+	id 'net.minecraftforge.gradle' version '[7.0.17,8)'
+}
+
+base {
+	archivesName = 'voxelshift'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+repositories {
+	minecraft.mavenizer(it)
+	maven fg.forgeMaven
+	maven fg.minecraftLibsMaven
+	maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+	mavenCentral()
+}
+
+dependencies {
+	implementation minecraft.dependency("net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}")
+}
+
+processResources {
+	def replaceProperties = [
+		version: project.version,
+		minecraft_version: project.minecraft_version
+	]
+	inputs.properties replaceProperties
+	filesMatching(['META-INF/mods.toml']) {
+		expand replaceProperties
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+}
+
+jar {
+	from('LICENSE') {
+		rename { "${it}_voxelshift" }
+	}
+	manifest {
+		attributes(
+			'MixinConfigs': 'voxelshift.mixins.json,voxelshift.client.mixins.json'
+		)
+	}
+}
