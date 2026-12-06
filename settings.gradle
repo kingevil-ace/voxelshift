@@ -1,0 +1,10 @@
+pluginManagement {
+	repositories {
+		maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+		maven { name = 'legacy-fabric'; url = 'https://maven.legacyfabric.net/' }
+		maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+		gradlePluginPortal()
+	}
+}
+
+rootProject.name = 'voxelshift-lite-fabric-1122'

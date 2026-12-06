@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "voxelshift",
+  "version": "${version}",
+  "name": "VoxelShift Lite",
+  "description": "Final standalone Lite edition of VoxelShift for Minecraft 1.12.2 (Legacy Fabric).",
+  "authors": ["DarkHunter"],
+  "license": "MIT",
+  "icon": "assets/voxelshift/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.darkhunter.voxelshift.VoxelShiftMod"],
+    "client": ["com.darkhunter.voxelshift.client.VoxelShiftClient"]
+  },
+  "mixins": ["voxelshift.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.14.0",
+    "legacy-fabric-api": "*",
+    "minecraft": "1.12.2"
+  }
+}

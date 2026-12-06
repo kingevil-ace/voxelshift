@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "package": "com.darkhunter.voxelshift",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "mixin.EntityBoundsInvoker",
+    "mixin.EntityTraitsMixin",
+    "mixin.PlayerEyeHeightMixin"
+  ],
+  "client": [
+    "client.mixin.PlayerEntityRendererMixin",
+    "client.mixin.InGameHudMixin",
+    "client.mixin.MinecraftClientTickMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
