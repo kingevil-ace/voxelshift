@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "com.darkhunter.voxelshift",
+  "refmap": "voxelshift.refmap.json",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "mixin.PlayerDimensionsMixin",
+    "mixin.EntityTraitsMixin",
+    "mixin.LivingEntityTraitsMixin"
+  ],
+  "client": [
+    "client.mixin.PlayerRendererMixin",
+    "client.mixin.CameraDistanceMixin",
+    "client.mixin.GuiOverlayMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

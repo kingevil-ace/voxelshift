@@ -1,0 +1,23 @@
+{
+  "key.categories.voxelshift": "VoxelShift Lite",
+  "key.voxelshift.open_menu": "Open Morph Catalog",
+  "key.voxelshift.primary_skill": "Use Mob Skill",
+  "key.voxelshift.quick_morph": "Quick Morph / Unmorph",
+  "key.voxelshift.scale_down": "Shrink Scale",
+  "key.voxelshift.scale_up": "Grow Scale",
+  "key.voxelshift.toggle_baby": "Toggle Baby Variant",
+  "key.voxelshift.ride_target": "Ride Looked-At Mob",
+  "key.voxelshift.toggle_hud": "Toggle Compact HUD",
+  "voxelshift.ui.title": "VoxelShift 4.8.0 Lite",
+  "voxelshift.ui.search": "Search creatures...",
+  "voxelshift.ui.tab.all": "All",
+  "voxelshift.ui.tab.hostile": "Hostile",
+  "voxelshift.ui.tab.passive": "Passive",
+  "voxelshift.ui.tab.boss": "Boss",
+  "voxelshift.ui.tab.fav": "Favorites",
+  "voxelshift.ui.morph": "Morph",
+  "voxelshift.ui.human": "Human",
+  "voxelshift.ui.baby": "Baby",
+  "voxelshift.ui.adult": "Adult",
+  "voxelshift.ui.reset_scale": "1.0x"
+}

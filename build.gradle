@@ -1,0 +1,84 @@
+buildscript {
+	repositories {
+		maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+		maven { url = 'https://maven.minecraftforge.net/' }
+		maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+		mavenCentral()
+	}
+	dependencies {
+		classpath 'org.spongepowered:mixingradle:0.7.+'
+	}
+}
+
+plugins {
+	id 'java'
+	id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+
+apply plugin: 'org.spongepowered.mixin'
+
+base {
+	archivesName = 'voxelshift'
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_1_8
+	targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+minecraft {
+	mappings channel: 'official', version: project.minecraft_version
+	copyIdeResources = true
+}
+
+mixin {
+	add sourceSets.main, 'voxelshift.refmap.json'
+	config 'voxelshift.mixins.json'
+}
+
+repositories {
+	maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+	maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+	mavenCentral()
+}
+
+dependencies {
+	minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
+	annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+tasks.named('processResources', ProcessResources).configure {
+	def replaceProperties = [
+		version: project.version,
+		minecraft_version: project.minecraft_version
+	]
+	inputs.properties replaceProperties
+	filesMatching(['META-INF/mods.toml']) {
+		expand replaceProperties
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	if (JavaVersion.current().isJava9Compatible()) {
+		options.release = 8
+	}
+}
+
+tasks.named('jar', Jar).configure {
+	from('LICENSE') {
+		rename { "${it}_voxelshift" }
+	}
+	manifest {
+		attributes([
+			'Specification-Title': 'voxelshift',
+			'Specification-Vendor': 'DarkHunter',
+			'Specification-Version': '1',
+			'Implementation-Title': project.name,
+			'Implementation-Version': project.version,
+			'Implementation-Vendor': 'DarkHunter',
+			'MixinConfigs': 'voxelshift.mixins.json'
+		])
+	}
+	finalizedBy 'reobfJar'
+}
