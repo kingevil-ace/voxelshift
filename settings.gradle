@@ -1,0 +1,10 @@
+pluginManagement {
+	repositories {
+		maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+		gradlePluginPortal()
+		maven { url = 'https://maven.minecraftforge.net/' }
+		maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+	}
+}
+
+rootProject.name = 'voxelshift-forge'
