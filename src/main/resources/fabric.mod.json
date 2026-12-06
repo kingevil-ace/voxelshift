@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "voxelshift",
+	"version": "${version}",
+	"name": "VoxelShift",
+	"description": "Universal morph, 5-part Chimera hybrid, boss possession, target mob transform, extreme scaling, and Quantum Voxel Matrix sandbox.",
+	"authors": [
+		"DarkHunter"
+	],
+	"license": "MIT",
+	"icon": "assets/voxelshift/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.darkhunter.voxelshift.VoxelShiftMod"
+		],
+		"client": [
+			"com.darkhunter.voxelshift.client.VoxelShiftClient"
+		]
+	},
+	"mixins": [
+		"voxelshift.mixins.json",
+		{
+			"config": "voxelshift.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
