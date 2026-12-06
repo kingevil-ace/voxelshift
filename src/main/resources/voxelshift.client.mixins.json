@@ -1,0 +1,35 @@
+{
+	"required": true,
+	"package": "com.darkhunter.voxelshift.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"SpriteContentsAccessor",
+		"ModelPartAccessor",
+		"EnderDragonRendererAccessor",
+		"GuiGraphicsExtractorAccessor",
+		"KeyMappingAccessor",
+		"GameRendererInvoker",
+		"FogRendererMixin",
+		"CameraMixin",
+		"LevelRendererMixin",
+		"MinecraftVisionMixin",
+		"EntityRenderDispatcherMixin",
+		"AvatarRenderStateMixin",
+		"AvatarRendererMixin",
+		"LivingEntityRenderStateMixin",
+		"LivingEntityRendererMixin",
+		"EnderDragonRenderStateMixin",
+		"EnderDragonRendererMixin",
+		"ItemInHandRendererMixin",
+		"GuiOverlayMixin",
+		"DebugEntryLookingAtMixin",
+		"DebugEntryLookingAtEntityMixin",
+		"DebugEntryLookingAtEntityTagsMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
