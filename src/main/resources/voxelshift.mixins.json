@@ -1,0 +1,25 @@
+{
+	"required": true,
+	"package": "com.darkhunter.voxelshift.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"PlayerDimensionsMixin",
+		"PlayerPersistenceMixin",
+		"PlayerBoundWeaponMixin",
+		"ServerPlayerBoundWeaponMixin",
+		"BlockCollisionMixin",
+		"EntityTraitsMixin",
+		"LivingEntityTraitsMixin",
+		"CubeMobLocomotionMixin",
+		"MobStealthMixin",
+		"IronGolemFactionMixin",
+		"WardenBlockIgnoreMixin",
+		"AbstractBoatMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}
